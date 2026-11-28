@@ -48,9 +48,11 @@ jobs:
       - name: Upload to App Store Connect
         if: inputs.platform == 'ios' && inputs.operation == 'upload'
         run: |
-          /opt/homebrew/bin/asc builds upload --app-id "$APPLE_APP_ID" \
+          set -euo pipefail
+          upload_id=$(/opt/homebrew/bin/asc builds upload --app-id "$APPLE_APP_ID" \
             --file airwave/target/store/RoamRadio.ipa --version "$EXACT_VERSION" \
-            --build-number "$EXACT_BUILD_NUMBER" --wait
+            --build-number "$EXACT_BUILD_NUMBER" | jq -er '.data[0].id')
+          scripts/wait-ios-build.sh "$upload_id"
       - name: Submit existing iOS build for App Review
         if: inputs.platform == 'ios' && inputs.operation == 'submit'
         run: |
@@ -84,4 +86,4 @@ jobs:
         if: inputs.platform == 'android' && inputs.operation == 'submit'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
-        run: python3 scripts/promote-play.py
+        run: /opt/homebrew/bin/python3 scripts/promote-play.py

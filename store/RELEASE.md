@@ -4,7 +4,7 @@
 
 ## GitHub Actions
 
-在 Actions 中选择 **Store release**，选择 main、平台、版本和构建号。官网发布和商店发布使用本仓库的 Mac runner，其专用标签为 `airwave-store-mac`。启动服务随 macOS 用户登录运行。
+在 Actions 中选择 **Store release**，选择 main、平台、版本和构建号。官网发布和商店发布使用本仓库的 Mac runner，其专用标签为 `airwave-store-mac`。启动服务随 macOS 用户登录运行。重新安装 launch agent 时，应将其 plist 的 `SessionCreate` 设为 `false`，使 codesign 能使用该用户已解锁的登录钥匙串。
 
 | 操作 | iOS | Android |
 | --- | --- | --- |
