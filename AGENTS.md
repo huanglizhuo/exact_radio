@@ -21,11 +21,11 @@ bun exact.mjs web-build         # build web bundle to target/web-dist
 
 ## Deploy (web → Cloudflare Pages)
 
-**Automatic (preferred).** Push to `main` with changes under `airwave/**` (or the
-workflow file) triggers [.github/workflows/deploy-web.yml](.github/workflows/deploy-web.yml):
-build on the Mac self-hosted runner, then
-`npx wrangler pages deploy target/web-dist --project-name airwave`.
-Live at <https://airwave-76y.pages.dev/>.
+Pushes to main that change the app, website or its screenshots trigger
+[store-site.yml](.github/workflows/store-site.yml). The Mac runner builds the
+Exact player with `host.web.base=/app/` and publishes it together with `site/`
+to one Pages project, `clothpath-radio`. The domain root is the product website
+and <https://radio.clothpath.com/app> opens the player.
 
 - Runner: `lizhuo-macbook-exact`, installed at `~/runners/actions-runner-exact`,
   label `macos`, registered to this repo only (the other runners on this Mac
@@ -41,8 +41,8 @@ Live at <https://airwave-76y.pages.dev/>.
 **Manual fallback.**
 
 ```sh
-cd airwave && bun exact.mjs web-build
-npx wrangler pages deploy target/web-dist --project-name airwave --commit-dirty=true
+EXACT=/Users/lizhuo/owork/e-asr/.extern/exact scripts/build-store-site.sh
+(cd site && npx --yes wrangler@4.169.0 pages deploy ../airwave/target/store-site --branch main)
 ```
 
 ## Known constraints
@@ -53,5 +53,3 @@ npx wrangler pages deploy target/web-dist --project-name airwave --commit-dirty=
 - `bun exact.mjs deploy` (OTA update stream) cannot publish to the https origin
   in `app.json` (`deploy.channels.prod` is read-only in v1); it needs a writable
   directory origin. The native OTA channel is currently NOT published.
-- `scripts/publish-web.sh` (committing `web/` for a git-integrated Pages
-  project) predates the direct-upload setup and is not the deploy path anymore.

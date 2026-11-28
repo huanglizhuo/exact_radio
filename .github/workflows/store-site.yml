@@ -2,7 +2,7 @@ name: Deploy radio.clothpath.com
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/images/ios-radio.webp', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
+    paths: ['site/**', 'airwave/**', 'docs/images/ios-*.webp', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/build-store-site.sh
+        env:
+          EXACT: /Users/lizhuo/owork/e-asr/.extern/exact
       - working-directory: site
         run: |
           export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"

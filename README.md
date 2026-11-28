@@ -1,6 +1,6 @@
 # 漫游电台 · Airwave
 
-点「随便听听」，地球会在搜台时旋转，停稳后标出电台所在的国家。也可以先选地区或风格，再从那里开始听。[打开在线版](https://airwave-76y.pages.dev/) · [应用官网](https://radio.clothpath.com/)
+点「随便听听」，地球会在搜台时旋转，停稳后标出电台所在的国家。也可以先选地区或风格，再从那里开始听。[打开在线版](https://radio.clothpath.com/app) · [应用官网](https://radio.clothpath.com/)
 
 ## 应用截图
 
@@ -25,6 +25,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
+| [site/](site/) | 产品官网、隐私政策和支持页源文件，与播放器由同一条流水线发布 |
 | [airwave/](airwave/) | 应用本体：`app.contract`（视图）、`app.ts`（数据模块）、`app.json`（清单）、`app.test.contract`（交互测试） |
 | [docs/01-research-exact.md](docs/01-research-exact.md) | Exact 框架深度调研：渲染模型、Contract 语言、音频/媒体会话/后台播放、网络与 ATS 限制、与 RN/Flutter/Tauri 的对比 |
 | [docs/02-research-radio-browser.md](docs/02-research-radio-browser.md) | radio-browser API 实测：规模、端点、字段、数据质量（2000 条样本统计）、性能、许可与礼节、没有的东西 |

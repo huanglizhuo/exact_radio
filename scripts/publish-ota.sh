@@ -4,10 +4,7 @@
 #   bash scripts/publish-ota.sh            # full deploy: classify + publish streams
 #   bash scripts/publish-ota.sh --dry      # classify only, write nothing
 #
-# Release records larger than 30 MB (origin/.exact/prod/<id>/releases/*.json)
-# never go to Cloudflare Pages: the 25 MiB per-file cap fails the whole
-# deployment. publish-web.sh already strips them when it syncs
-# origin/.exact -> web/updates/.exact (clients only fetch exact.json + blobs).
+# This prepares a local update origin. The store and website workflows do not publish it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -25,4 +22,4 @@ fi
 cd "$ROOT"
 
 echo
-echo "Next: bash scripts/publish-web.sh  (syncs web/ + web/updates/), then commit + push."
+echo "Local update origin: $ROOT/origin"

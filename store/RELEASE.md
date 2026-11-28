@@ -1,6 +1,6 @@
 # 漫游电台商店发布
 
-应用标识为 `com.clothpath.airwave`。中英文商品页文案在 `listing.json`，商店图片在 `media/`。介绍、隐私和支持页面由独立的 Pages 项目 `clothpath-radio` 提供，`site/` 更新到 main 后自动部署。[官网](https://radio.clothpath.com/)
+应用标识为 `com.clothpath.airwave`。中英文商品页文案在 `listing.json`，商店图片在 `media/`。介绍、隐私和支持页面与 /app 播放器由同一 Pages 项目 `clothpath-radio` 提供，官网和应用更新到 main 后自动部署。[官网](https://radio.clothpath.com/)
 
 ## GitHub Actions
 
