@@ -18,7 +18,7 @@
 
 当前 Mac 使用登录钥匙串中的 Apple Distribution 身份与已授权的 `asc` 登录。发行描述文件、身份指纹、Android 上传密钥和对应口令在运行用户的 `~/Library/Application Support/clothpath/airwave-release/`，目录仅账户本人可访问。迁移 runner 或轮换证书时需要重新配置该目录。请将 Android 上传密钥及其口令备份至开发者自己的加密存储。
 
-Play 自动上传读取 GitHub Environment **airwave-stores** 中的 `PLAY_SERVICE_ACCOUNT_JSON`。该服务账号需获得本应用相应测试和正式轨道的发布权限。环境只允许 main 分支部署。商店构建号由输入指定，原生 iOS 和 Android 新功能随商店构建交付。
+Play 自动上传读取 GitHub Environment **airwave-stores** 中的 `PLAY_SERVICE_ACCOUNT_JSON`。Google Cloud 项目为 `clothpath-airwave`，专用身份为 `play-publisher@clothpath-airwave.iam.gserviceaccount.com`。建档后，在 Play Console 的用户和权限中仅为 `com.clothpath.airwave` 授予测试和正式轨道发布权限。环境只允许 main 分支部署。商店构建号由输入指定，原生 iOS 和 Android 新功能随商店构建交付。
 
 ## 审核资料
 
