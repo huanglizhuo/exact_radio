@@ -4,13 +4,13 @@
     "subtitle": "转动地球，发现各地的直播电台",
     "shortDescription": "选一个地区或风格，随便听一台。把喜欢的电台加入收藏，在足迹里重访听过的声音。",
     "keywords": "网络电台,广播,收音机,音乐,直播,地球,收听,世界,发现",
-    "description": "下一台，会是哪座城市的声音？轻点「随便听听」，地球随搜台转动。找到电台后，你可以一边收听，一边查看它所在的国家和地区。\n\n按地区与音乐风格缩小范围，或让漫游电台为你随机挑选。点一下爱心便能收藏当前电台，在电台簿的足迹里还可以按日期重访听过的电台。\n\n切到后台或锁屏后仍可继续收听，通过系统播放卡暂停或恢复播放。界面随系统切换浅色和深色。使用这些功能无需注册账号。\n\n电台目录来自 Radio Browser。直播流由各电台提供，可用性随地区和电台播出状态而异。"
+    "description": "下一台，会是哪座城市的声音？轻点「随便听听」，地球随搜台转动。找到电台后，你可以一边收听，一边查看它所在的国家和地区。\n\n按地区与音乐风格缩小范围，或让漫游电台为你随机挑选。点一下爱心便能收藏当前电台，在电台簿的足迹里还可以按日期重访听过的电台。\n\n切到后台或锁屏后仍可继续收听，通过系统播放卡暂停或恢复播放。界面随系统切换浅色和深色。使用这些功能无需注册账号。\n\n电台信息来自 Radio Browser 公共目录。收听时，设备直接连接电台的直播地址。节目和台标归各自权利人所有，部分直播仅在特定地区或时段开放。"
   },
   "en-US": {
     "name": "Roam Radio: World Stations",
     "subtitle": "Discover live radio by region",
     "shortDescription": "Tune into live radio by region or genre. Save favorites and revisit stations.",
     "keywords": "stations,radio,tuner,globe,music,live,discovery,broadcast,international",
-    "description": "What does another city sound like right now? Tap Shuffle and watch the globe turn as Roam Radio tunes in. When the station starts playing, see where the broadcast comes from.\n\nChoose regions and a genre, or leave the dial open. Save a station with the heart button and revisit the stations you listened to by date in your Station Book.\n\nKeep listening in the background and pause or resume from your lock screen. The interface follows your system's light or dark appearance. No account is required.\n\nThe directory is provided by Radio Browser. Stations provide their own live streams. Availability varies by location and broadcast schedule."
+    "description": "What does another city sound like right now? Tap Shuffle and watch the globe turn as Roam Radio tunes in. When the station starts playing, see where the broadcast comes from.\n\nChoose regions and a genre, or leave the dial open. Save a station with the heart button and revisit the stations you listened to by date in your Station Book.\n\nKeep listening in the background and pause or resume from your lock screen. The interface follows your system's light or dark appearance. No account is required.\n\nRoam Radio finds stations through the public Radio Browser directory. Your device plays the stream directly from the broadcaster. Programs and station artwork belong to their respective rights holders. Some streams are available only in certain regions or at certain times."
   }
 }

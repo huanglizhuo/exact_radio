@@ -34,3 +34,14 @@ Play 自动上传读取 GitHub Environment **airwave-stores** 中的 `PLAY_SERVI
 - 收藏、足迹和筛选偏好保存在设备。电台经纬度来自目录。播放成功会向 Radio Browser 发送该电台的 ID，其服务按同一 IP、同一电台、每天一次统计播放。根据其 FAQ，为去重会保留 IP 地址 24 小时。应将这一处理纳入 Apple 隐私标签和 Play Data safety 评估。音频与台标还会直接向各自的提供方请求。[Radio Browser FAQ](https://www.radio-browser.info/faq)
 - Android 前台服务类型为 `mediaPlayback`。用户在收听页开始播放，退到后台仍需持续接收直播音频。停止该服务会中断用户主动开始的收听。系统媒体卡用于暂停或恢复当前电台。审核演示应同时展示发起播放和后台媒体控制。
 - Radio Browser 的公共领域声明覆盖目录数据。正式送审前，应按最终台单、流媒体服务条款、台标使用权及地域授权核对 Apple 第三方内容声明、Google 开发者政策声明和直播节目分级。[目录许可](https://www.radio-browser.info/) · [Apple 审核指南 5.2](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)
+
+## Google Play 审核表文案
+
+构建 3 的签名 AAB 声明了 `FOREGROUND_SERVICE_MEDIA_PLAYBACK`。在前台服务问卷选择 Media playback。以下英文可用于对应说明栏：
+
+- **Feature:** The listener taps Shuffle or selects a saved station to start a live radio stream. The media playback foreground service keeps that stream playing when the listener leaves the app or locks the screen. The Android media card lets the listener pause and resume the station.
+- **Impact of deferral or interruption:** Deferring the service delays or interrupts the station the listener has just selected. Interrupting it during background playback cuts off the live broadcast and the listener misses that portion of the program.
+
+提交时附构建 2 的后台播放演示或相同行为的新录屏。视频只需展示用户发起播放、离开前台及系统媒体控制。[Google Play 填写说明](https://support.google.com/googleplay/android-developer/answer/13392821)
+
+商品页、审核说明和权利人入口应一致。对外使用“目录来自 Radio Browser，设备直连各台，节目与台标归各自权利人”的表述。审核员可通过[英文支持页](https://radio.clothpath.com/support/#station-rights)了解播放方式和请求移除的渠道。
