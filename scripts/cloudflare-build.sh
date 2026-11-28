@@ -3,7 +3,7 @@
 # Runs from the repo root; output lands in airwave/dist (Pages' destination dir).
 set -euo pipefail
 
-SDK_COMMIT="3c68d371becb3fd3efa797f96764fc8535e7308a"
+SDK_COMMIT="d236579d166c4b4eb9df3b6a055d63c4ee82cb58"
 SDK_DIR="$PWD/.exact-sdk"
 
 if ! command -v bun >/dev/null 2>&1; then

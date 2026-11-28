@@ -3,7 +3,9 @@
 // radio-browser is an open, non-commercial index of ~52k stations: no key, no account,
 // CORS open. Its house rules ask for an identifiable User-Agent and one `/json/url/{uuid}`
 // per play (which we send from `pushRecent`), and that clients never hard-code one server.
-import type { Answer, Sources } from './app.contract.d.ts';
+import { drawShuffleGlobe } from './shuffle-globe';
+import { drawTunerNeedle } from './tuner-needle';
+import type { Answer, Draw, Sources } from './app.contract.d.ts';
 
 const PRIMARY = 'https://de1.api.radio-browser.info';
 const ALIAS = 'https://all.api.radio-browser.info';
@@ -33,41 +35,28 @@ type Station = {
   countryEn: string;
   countryCode: string;
   tags: string[];
-  codec: string;
-  bitrate: number;
-  votes: number;
-  clicks: number;
   flag: string;
-  frequency: number;
+  dialPosition: number;
+  hasCoordinates: boolean;
   lat: number;
   lon: number;
-  distanceKm: number;
 };
 
 /** The country's flag emoji from its ISO code, for the favorites tile. */
 function flagOf(cc: string): string {
   return /^[A-Z]{2}$/.test(cc)
-    ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
+    ? String.fromCodePoint(0x1f1e6 + cc.charCodeAt(0) - 65, 0x1f1e6 + cc.charCodeAt(1) - 65)
     : '\u{1F310}';
 }
 
-/** A stable "dial position" per station, so the tuner reads the same every time. */
-function emptyStation(): Station {
-  return {
-    id: '', name: '', tagline: '', stream: '', fallback: '', favicon: '',
-    country: '', countryEn: '', countryCode: '', flag: '', tags: [], codec: '', bitrate: 0, votes: 0,
-    clicks: 0, frequency: 87.5, lat: 0, lon: 0, distanceKm: 0,
-  };
-}
-
-function freqOf(id: string): number {
+/** A repeatable position for the decorative needle. */
+function dialPositionOf(id: string): number {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i += 1) {
     hash ^= id.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  const spot = Math.abs(hash) % 201; // 0..200 → 87.5 .. 107.5 in 0.1 steps
-  return Math.round((87.5 + spot / 10) * 10) / 10;
+  return (hash >>> 0) / 0xffffffff;
 }
 
 type Storage = {
@@ -93,20 +82,23 @@ function qs(params: Record<string, string | number>): string {
 
 let base = PRIMARY;
 
-async function getJson(path: string, timeoutMs = 16000): Promise<unknown> {
+async function getRows(path: string, timeoutMs: number): Promise<unknown[]> {
   // timeoutMs is the whole call's budget: each server attempt gets half.
-  const attempt = async (b: string): Promise<Response> =>
-    fetch(`${b}${path}`, { headers: { 'user-agent': UA }, exactTimeout: Math.ceil(timeoutMs / 2) });
-  let response: Response;
+  const first = base;
+  const attempt = async (b: string): Promise<unknown[]> => {
+    const response = await fetch(`${b}${path}`, { headers: { 'user-agent': UA }, exactTimeout: Math.ceil(timeoutMs / 2) });
+    if (!response.ok) throw new Error(`The station index answered ${response.status}.`);
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) throw new Error('The station index did not return a list.');
+    return rows;
+  };
   try {
-    response = await attempt(base);
+    return await attempt(first);
   } catch (e) {
     if ((e as { code?: string }).code === 'bake') throw e; // no network while the view bakes
-    base = base === PRIMARY ? ALIAS : PRIMARY; // the index's other server, once
-    response = await attempt(base);
+    base = first === PRIMARY ? ALIAS : PRIMARY;
+    return attempt(base);
   }
-  if (!response.ok) throw new Error(`The station index answered ${response.status}.`);
-  return response.json();
 }
 
 function asString(value: unknown): string {
@@ -195,13 +187,17 @@ const CC_EN: Record<string, string> = {
 };
 
 // (countrycode|genre) → stations not yet drawn this session.
-const pools = new Map<string, Station[]>();
+type Candidate = Pick<Station, 'id' | 'stream' | 'name' | 'country' | 'countryCode' | 'fallback' | 'favicon'> & {
+  tagText: string;
+  lat: unknown;
+  lon: unknown;
+};
+const pools = new Map<string, Candidate[]>();
 
-function rnd<T>(xs: T[]): T | undefined {
-  if (xs.length === 0) return undefined;
+function randomIndex(length: number): number {
   const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf); // ambient-free draw: crypto is allowed inside a source
-  return xs[buf[0] % xs.length];
+  crypto.getRandomValues(buf);
+  return buf[0] % length;
 }
 
 function hostOf(url: string): string {
@@ -211,49 +207,12 @@ function hostOf(url: string): string {
 
 // Names arrive with padding, with the genre glued on (`0R - Piano Lounge || Jazz,Piano`),
 // and sometimes empty — the index is crowd-sourced.
-// One rendered line's worth of station name: CJK glyphs draw about twice an
-// ASCII letter, so the budget is columns, not characters — 48 columns is
-// 24 hanzi or 48 ASCII letters (the old 72-character cut let Chinese names
-// run three times past the dial's one-line width).
-const NAME_WIDTH = 48;
-
-// Ranges that render wide (double-width) in the UI font: Hangul Jamo, CJK
-// radicals through Yi, Hangul syllables, CJK compatibility ideographs and
-// forms, fullwidth punctuation/letters, and the supplementary planes.
-function isWideCodePoint(cp: number): boolean {
-  return (
-    (cp >= 0x1100 && cp <= 0x115f) ||
-    (cp >= 0x2e80 && cp <= 0xa4cf) ||
-    (cp >= 0xa960 && cp <= 0xa97f) ||
-    (cp >= 0xac00 && cp <= 0xd7a3) ||
-    (cp >= 0xf900 && cp <= 0xfaff) ||
-    (cp >= 0xfe30 && cp <= 0xfe4f) ||
-    (cp >= 0xff00 && cp <= 0xff60) ||
-    (cp >= 0xffe0 && cp <= 0xffe6) ||
-    (cp >= 0x20000 && cp <= 0x3fffd)
-  );
-}
-
 function cleanName(raw: string, fallback: string): string {
   let name = raw.trim();
   const bar = name.indexOf('||');
   if (bar > 0) name = name.slice(0, bar);
   name = name.replace(/\s+/g, ' ').trim();
-  if (!name) name = fallback || 'Radio station';
-  let width = 0;
-  for (const ch of name) width += isWideCodePoint(ch.codePointAt(0)!) ? 2 : 1;
-  if (width <= NAME_WIDTH) return name;
-  // Over budget: keep the widest prefix that still leaves a column for "…".
-  // `for…of` walks by code point, so an emoji astral pair is never cut in half.
-  let kept = 0;
-  let keptWidth = 0;
-  for (const ch of name) {
-    const w = isWideCodePoint(ch.codePointAt(0)!) ? 2 : 1;
-    if (keptWidth + w > NAME_WIDTH - 1) break;
-    keptWidth += w;
-    kept += ch.length;
-  }
-  return `${name.slice(0, kept).trimEnd()}…`;
+  return name || fallback || 'Radio station';
 }
 
 // The index spells countries out ("The United Kingdom Of Great Britain And Northern Ireland");
@@ -294,78 +253,65 @@ function fallbackFor(url: string, stream: string): string {
   return url;
 }
 
-function normalize(raw: unknown): Station | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const row = raw as Record<string, unknown>;
-  const id = asString(row.stationuuid);
-  // `url_resolved` is the playlist and redirects already followed: always prefer it.
-  const stream = asString(row.url_resolved) || asString(row.url);
-  if (!id || !/^https:\/\//i.test(stream)) return null;
-  if (asNumber(row.hls) !== 0) return null; // HLS: Apple plays it, a browser's <audio> does not
-  // The index often says hls=0 for a .m3u8 anyway (see PLAYLIST above).
-  if (PLAYLIST.test(stream)) return null;
-  const favicon = asString(row.favicon);
-  const tags = asString(row.tags)
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0 && tag.length < 18)
-    .slice(0, 6);
-  const country = shortCountry(asString(row.country));
-  const codecRaw = asString(row.codec).toUpperCase();
-  const codec = codecRaw === 'UNKNOWN' ? '' : codecRaw;
-  const bitrate = asNumber(row.bitrate);
-  const cc = asString(row.countrycode).toUpperCase().slice(0, 2);
+function cleanTags(values: unknown[]): string[] {
+  const tags = new Set<string>();
+  for (const value of values) {
+    const tag = asString(value).trim();
+    if (tag) tags.add(tag);
+  }
+  return [...tags];
+}
+
+// Keep only the directory fields needed later. Format names, flags and tags on selection.
+function toCandidates(rows: unknown[]): Candidate[] {
+  const pool: Candidate[] = [];
+  const seen = new Set<string>();
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const id = asString(row.stationuuid);
+    const fallback = asString(row.url);
+    const stream = asString(row.url_resolved) || fallback;
+    if (!id || seen.has(id) || !/^https:\/\//i.test(stream) || asNumber(row.hls) !== 0 || PLAYLIST.test(stream)) continue;
+    seen.add(id);
+    pool.push({
+      id, stream, fallback, name: asString(row.name), favicon: asString(row.favicon),
+      countryCode: asString(row.countrycode).trim().toUpperCase().slice(0, 2), country: asString(row.country),
+      tagText: asString(row.tags), lat: row.geo_lat, lon: row.geo_long,
+    });
+  }
+  return pool;
+}
+
+function selectedStation(candidate: Candidate, zh: boolean): Station {
+  const { id, stream, countryCode, lat, lon } = candidate;
+  const country = shortCountry(candidate.country);
+  const tags = cleanTags(candidate.tagText.split(','));
+  const validGeo = typeof lat === 'number' && Math.abs(lat) <= 90
+    && typeof lon === 'number' && Math.abs(lon) <= 180;
+  const countryEn = country || countryCode;
+  const displayCountry = zh ? CC_ZH[countryCode] ?? country : countryEn;
   return {
-    id,
-    name: cleanName(asString(row.name), hostOf(stream)),
-    tagline: [CC_ZH[cc] ?? country, tags.slice(0, 2).join(' · ')].filter((part) => part.length > 0).join(' · '),
-    stream,
-    fallback: fallbackFor(asString(row.url), stream),
-    favicon: /^https:\/\//i.test(favicon) ? favicon : '',
-    country: CC_ZH[cc] ?? country,
-    countryEn: country || cc,
-    countryCode: cc,
-    flag: flagOf(cc),
-    tags,
-    codec,
-    bitrate: bitrate > 0 ? Math.round(bitrate) : 0,
-    votes: asNumber(row.votes),
-    clicks: asNumber(row.clickcount),
-    frequency: freqOf(id),
-    lat: asNumber(row.geo_lat),
-    lon: asNumber(row.geo_long),
-    distanceKm: 0,
+    id, stream, countryEn, countryCode, tags,
+    country: displayCountry, tagline: taglineOf(displayCountry, tags),
+    name: cleanName(candidate.name, hostOf(stream)),
+    fallback: fallbackFor(candidate.fallback, stream),
+    favicon: /^https:\/\//i.test(candidate.favicon) ? candidate.favicon : '',
+    flag: flagOf(countryCode), dialPosition: dialPositionOf(id),
+    hasCoordinates: validGeo, lat: validGeo ? lat : 0, lon: validGeo ? lon : 0,
   };
 }
 
-function toStations(raw: unknown): Station[] {
-  if (!Array.isArray(raw)) return [];
-  const out: Station[] = [];
-  const seen = new Set<string>();
-  for (const item of raw) {
-    const station = normalize(item);
-    if (station && !seen.has(station.id)) {
-      seen.add(station.id);
-      out.push(station);
-    }
-  }
-  return out;
-}
-
-function isStation(value: unknown): value is Station {
-  if (!value || typeof value !== 'object') return false;
-  const s = value as Record<string, unknown>;
-  return typeof s.id === 'string' && typeof s.name === 'string' && typeof s.stream === 'string';
-}
-
-async function readJson<T>(storage: Storage, path: string, keep: (value: unknown) => T | null): Promise<T[]> {
+async function readJson<T>(storage: Storage, path: string, keep: (value: unknown) => T | null, limit = Infinity): Promise<T[]> {
   try {
     const parsed: unknown = JSON.parse(decoder.decode(await storage.fs.readFile(path)));
     if (!Array.isArray(parsed)) return [];
     const out: T[] = [];
     for (const item of parsed) {
       const kept = keep(item);
-      if (kept !== null) out.push(kept);
+      if (kept === null) continue;
+      out.push(kept);
+      if (out.length >= limit) break;
     }
     return out;
   } catch {
@@ -374,23 +320,48 @@ async function readJson<T>(storage: Storage, path: string, keep: (value: unknown
   }
 }
 
+function isStoredStation(value: unknown): value is Record<string, unknown> & Pick<Station, 'id' | 'name' | 'stream'> {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.id === 'string' && typeof row.name === 'string' && typeof row.stream === 'string';
+}
+
 // Old saves may predate a field; everything is repaired on read.
-function repairStation(v: Station & Record<string, unknown>): Station {
+function repairStation(v: unknown, zh?: boolean): Station | null {
+  if (!isStoredStation(v)) return null;
+  const countryCode = asString(v.countryCode).trim().toUpperCase().slice(0, 2);
+  const country = asString(v.country);
+  const countryEn = asString(v.countryEn);
+  const tags = Array.isArray(v.tags) ? cleanTags(v.tags) : [];
+  const lat = asNumber(v.lat), lon = asNumber(v.lon);
+  // Old records used (0, 0) for missing coordinates. New records carry an explicit flag.
+  const recordedPosition = v.hasCoordinates ?? (lat !== 0 || lon !== 0);
+  const hasCoordinates = recordedPosition === true && Number.isFinite(v.lat) && Number.isFinite(v.lon)
+    && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  let displayCountry = country;
+  if (zh === true) displayCountry = CC_ZH[countryCode] ?? country;
+  if (zh === false) displayCountry = countryEn || CC_EN[countryCode] || country;
   return {
-    ...v,
-    frequency: Number.isFinite(v.frequency) && (v.frequency as number) > 0 ? (v.frequency as number) : freqOf(v.id),
-    lat: Number.isFinite(v.lat) ? (v.lat as number) : 0,
-    lon: Number.isFinite(v.lon) ? (v.lon as number) : 0,
-    fallback: typeof v.fallback === 'string' ? v.fallback : '',
-    countryCode: typeof v.countryCode === 'string' ? v.countryCode.slice(0, 2) : '',
-    flag: flagOf(typeof v.countryCode === 'string' ? v.countryCode.slice(0, 2) : ''),
-    tagline: typeof v.tagline === 'string' ? v.tagline : (v.country as string) || '',
-    tags: Array.isArray(v.tags) ? (v.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
+    id: v.id, name: v.name, stream: v.stream, fallback: asString(v.fallback), favicon: asString(v.favicon),
+    countryCode, countryEn, tags, country: displayCountry, tagline: taglineOf(displayCountry, tags),
+    flag: flagOf(countryCode), dialPosition: dialPositionOf(v.id), hasCoordinates, lat, lon,
   };
 }
 
-function readStations(storage: Storage, path: string): Promise<Station[]> {
-  return readJson(storage, path, (v) => (isStation(v) ? repairStation(v as Station & Record<string, unknown>) : null));
+function readFavorites(storage: Storage, zh?: boolean): Promise<Station[]> {
+  return readJson(storage, FAVORITES, (value) => repairStation(value, zh));
+}
+
+type RecentEntry = { station: Station; at: number };
+
+function readRecent(storage: Storage, zh?: boolean, limit?: number): Promise<RecentEntry[]> {
+  return readJson(storage, RECENT, (value) => {
+    if (!value || typeof value !== 'object') return null;
+    const row = value as Record<string, unknown>;
+    // Before history had timestamps, its entries were plain stations.
+    const station = repairStation(row.station ?? row, zh);
+    return station ? { station, at: row.station ? asNumber(row.at) : 0 } : null;
+  }, limit);
 }
 
 async function writeJson(storage: Storage, path: string, value: unknown): Promise<void> {
@@ -410,79 +381,45 @@ function reportClick(id: string): void {
   }).catch(() => undefined);
 }
 
-function agoParts(t: number, now: number): { kind: string; n: number } {
-  const minutes = Math.floor((now - t) / 60000);
-  if (minutes < 1) return { kind: 'now', n: 0 };
-  if (minutes < 60) return { kind: 'min', n: minutes };
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return { kind: 'hour', n: hours };
-  return { kind: 'day', n: Math.floor(hours / 24) };
+function taglineOf(country: string, tags: string[]): string {
+  const genres = tags.slice(0, 2).join(' · ');
+  return country && genres ? country + ' · ' + genres : country || genres;
 }
 
-// Rough local clock at a longitude: one hour per 15°, rounded to the nearest
-// zone, spoken the way the prototype does ("当地约 下午 7:24"). `now` comes from
-// the view's exactTime resource — sources have no ambient clock.
-// Day-part buckets, exactly the five the view's chip chain renders
-// (app.contract: dawn/morning/noon/afternoon/evening — a `night` part would
-// fall through to evening there, so late hours deliberately stay `evening`):
-//   0:00–4:59 dawn (凌晨)   5:00–11:59 morning   12:00–12:59 noon
-//   13:00–17:59 afternoon  18:00–23:59 evening (晚上, incl. 21:00+ night)
-function localTimeParts(lon: number, now: number): { part: string; time: string } | null {
-  if (!Number.isFinite(lon)) return null;
-  const shifted = new Date(now + Math.round(lon / 15) * 3600000);
-  const h = shifted.getUTCHours();
-  const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
-  const part = h < 5 ? 'dawn' : h < 12 ? 'morning' : h < 13 ? 'noon' : h < 18 ? 'afternoon' : 'evening';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return { part, time: `${h12}:${mm}` };
-}
-
-// Localize a station's place strings at read time (favorites/history were saved
-// with the base-locale names baked in; `countryEn` keeps the raw English name).
-function localizeStation(s: Station, zh: boolean): Station {
-  const zhName = CC_ZH[s.countryCode] ?? s.country;
-  const enName = s.countryEn || CC_EN[s.countryCode] || s.country;
-  const name = zh ? zhName : enName;
-  return {
-    ...s,
-    country: name,
-    tagline: [name, s.tags.slice(0, 2).join(' · ')].filter((p) => p.length > 0).join(' · '),
-  };
+function localDay(at: number, offsetMinutes: number): number | null {
+  return at > 0 ? Math.floor((at + offsetMinutes * 60000) / 86400000) : null;
 }
 
 const sources: Sources = {
-  // The radio face's SHUFFLE. Each sweep carries a total time budget (the
-  // index can take two 8-second timeouts per call, and a sweep makes several
-  // calls — without a budget the dial can hang a minute on a weak network);
-  // when the money runs out the answer says "offline" so the face can offer a
-  // retry instead of a false "nothing here". The ladder stays as tight as the
-  // index allows: region+genre draws, a genre-wide sweep clipped to the
-  // region, then — only if the genre was the blocker — region-only draws,
-  // marked "relaxed" so the face can say what it dropped.
+  // Widths come from the native text layout at the current system font size.
+  // Keep the chips that fit on the nameplate’s single tag line.
+  fitTags: ([tags, widths, available]: [string[], number[], number]) => {
+    const visible: string[] = [];
+    let remaining = available;
+    for (const [i, tag] of tags.entries()) {
+      const width = widths[i];
+      if (!(width > 0 && width <= remaining)) continue;
+      visible.push(tag);
+      remaining -= width + 6;
+    }
+    return visible;
+  },
+
   shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh]: [
     number,
     string[],
     string,
-    string,
+    string[],
     boolean,
   ]): Promise<{ rev: number; station: Station | null; note: string }[]> => {
     const codes = regionKeys.flatMap((k) => REGIONS[k] ?? []);
-    const codeSet = new Set(codes);
+    const excluded = new Set(exclude);
     const tag = GENRE_TAG[genreKey] ?? '';
-    // No clock is readable inside a source, so the budget is a call count
-    // with decaying timeouts: four directory calls at most, 6s, 4s, 3s, 2s
-    // (each call's budget split across its two servers). A weak network
-    // starves the sweep in ~15s instead of the minute two full timeouts per
-    // call could hang it, and a starved sweep answers "offline" so the face
-    // offers a retry instead of a false "nothing here". Cached pools cost no
-    // budget. The ladder stays as tight as the index allows: region+genre
-    // draws, a genre-wide sweep clipped to the region, then — only if the
-    // genre was the blocker — region-only draws, marked "relaxed" so the face
-    // can say what it dropped.
+    // Cap directory wait time at roughly 15s, split across both servers.
     const TIMEOUTS = [6000, 4000, 3000, 2000];
     let call = 0;
     const canFetch = () => call < TIMEOUTS.length;
-    const fetchRows = async (cc: string, withTag: boolean): Promise<Station[]> => {
+    const fetchRows = async (cc: string, withTag: boolean): Promise<Candidate[]> => {
       const t = TIMEOUTS[Math.min(call, TIMEOUTS.length - 1)];
       call += 1;
       const filters: Record<string, string | number> = {
@@ -493,128 +430,107 @@ const sources: Sources = {
       };
       if (cc) filters.countrycode = cc;
       if (tag && withTag) filters.tag = tag;
-      return toStations(await getJson(`/json/stations/search?${qs(filters)}`, t));
+      return toCandidates(await getRows(`/json/stations/search?${qs(filters)}`, t));
     };
     // Up to three draws from a random country in the region (any country when
     // none), preferring stations not yet played this session.
-    const drawFromRegion = async (withTag: boolean): Promise<Station | null> => {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        if (!canFetch()) return null;
-        const cc = codes.length ? (rnd(codes) ?? '') : '';
+    const drawFromRegion = async (withTag: boolean, draws: number): Promise<Candidate | null> => {
+      for (let attempt = 0; attempt < draws; attempt += 1) {
+        const cc = codes.length ? codes[randomIndex(codes.length)] : '';
         const key = `${cc}|${withTag ? tag : ''}`;
         let pool = pools.get(key);
-        if (!pool || pool.length === 0) {
-          pool = await fetchRows(cc, withTag);
+        const eligible = (station: Candidate) => !excluded.has(station.id);
+        if (pool && excluded.size) pool = pool.filter(eligible);
+        if (!pool?.length) {
+          pools.delete(key);
+          if (!canFetch()) return null;
+          pool = (await fetchRows(cc, withTag)).filter(eligible);
         }
-        pool = pool.filter((s) => s.id !== exclude);
-        const pick = rnd(pool);
-        if (pick) {
-          pools.set(key, pool.filter((s) => s.id !== pick.id));
-          return pick;
-        }
+        if (!pool.length) continue;
+        const [pick] = pool.splice(randomIndex(pool.length), 1);
+        pools.set(key, pool);
+        return pick;
       }
       return null;
     };
     try {
-      const pick = await drawFromRegion(true);
-      if (pick) return [{ rev, station: localizeStation(pick, zh), note: 'ok' }];
+      // Leave room for the wide search and the relaxed draw when a genre is set.
+      const pick = await drawFromRegion(true, tag ? 2 : 3);
+      if (pick) return [{ rev, station: selectedStation(pick, zh), note: 'ok' }];
       if (tag && canFetch()) {
         // The chosen countries came up empty for the genre (common for sparse
         // region+genre pairs): one genre-wide sweep, clipped to the region.
+        const codeSet = new Set(codes);
         const wide = (await fetchRows('', true)).filter((s) => {
-          if (s.id === exclude) return false;
-          return codes.length === 0 || codeSet.has(s.countryCode.toUpperCase());
+          if (excluded.has(s.id)) return false;
+          return codes.length === 0 || codeSet.has(s.countryCode);
         });
-        const widePick = rnd(wide);
-        if (widePick) return [{ rev, station: localizeStation(widePick, zh), note: 'ok' }];
+        const widePick = wide.length ? wide[randomIndex(wide.length)] : null;
+        if (widePick) return [{ rev, station: selectedStation(widePick, zh), note: 'ok' }];
       }
       if (tag) {
         // Genre was the blocker: play the region without it, and say so.
-        const loose = await drawFromRegion(false);
-        if (loose) return [{ rev, station: localizeStation(loose, zh), note: 'relaxed' }];
+        const loose = await drawFromRegion(false, 1);
+        if (loose) return [{ rev, station: selectedStation(loose, zh), note: 'relaxed' }];
       }
-      // Reached the bottom with budget to spare: the index truly answered
-      // nothing. Out of budget: that is the network, not the music.
-      return [{ rev, station: null, note: canFetch() ? 'empty' : 'offline' }];
+      return [{ rev, station: null, note: 'empty' }];
     } catch {
-      // The directory was unreachable or a call threw — not "nothing here".
-      // The face offers a retry instead of shrugging.
       return [{ rev, station: null, note: 'offline' }];
     }
   },
 
-  // The 足迹 tab: everything the shuffle landed on, folded into counts per
-  // country, plus the recent rows with a dial position and a relative time.
-  footprint: async ([zh, now]: [boolean, number], _store: unknown, storage: Storage): Promise<{
+  // Use the same confirmed plays for the date groups, country counts and last station.
+  footprint: async ([zh, offsetMinutes]: [boolean, number], _store: unknown, storage: Storage): Promise<{
     countryCount: number;
     stationCount: number;
     countries: { cc: string; country: string; count: number; flag: string }[];
-    recent: { station: Station; freq: string; place: string; agoKind: string; agoN: number }[];
+    recent: { station: Station; at: number; startsDay: boolean }[];
   }> => {
-    // Recent is saved as {station, at} rows so the 足迹 tab can show "5 分钟前".
-    const entries = await readJson(storage, RECENT, (v): { station: Station; at: number } | null => {
-      if (isStation(v)) return { station: repairStation(v as Station & Record<string, unknown>), at: 0 }; // legacy saves: no timestamp kept
-      if (v && typeof v === 'object' && isStation((v as Record<string, unknown>).station)) {
-        const row = v as Record<string, unknown>;
-        return { station: repairStation(row.station as Station & Record<string, unknown>), at: asNumber(row.at) };
-      }
-      return null;
-    });
-    const rows = entries.map((e) => e.station);
     const counts = new Map<string, { cc: string; country: string; count: number; flag: string }>();
-    for (const s of rows) {
-      const cc = s.countryCode || '??';
-      const shown = localizeStation(s, zh);
+    let previousDay: number | null | undefined;
+    const recent = (await readRecent(storage, zh)).map(({ station, at }) => {
+      const cc = station.countryCode || '??';
       const entry = counts.get(cc);
       if (entry) entry.count += 1;
-      else counts.set(cc, { cc, country: shown.country || cc, count: 1, flag: flagOf(cc) });
-    }
+      else counts.set(cc, { cc, country: station.country || cc, count: 1, flag: station.flag });
+      const day = localDay(at, offsetMinutes);
+      const startsDay = day !== previousDay;
+      previousDay = day;
+      return { station, at, startsDay };
+    });
     const countries = [...counts.values()].sort((a, b) => b.count - a.count);
     return {
       countryCount: countries.length,
-      stationCount: rows.length,
+      stationCount: recent.length,
       countries,
-      recent: entries.map((e) => {
-        const shown = localizeStation(e.station, zh);
-        const ago = e.at > 0 ? agoParts(e.at, now) : { kind: '', n: 0 };
-        return {
-          station: shown,
-          freq: e.station.frequency.toFixed(1),
-          place: shown.tagline || shown.country,
-          agoKind: ago.kind,
-          agoN: ago.n,
-        };
-      }),
+      recent,
     };
   },
 
-  localTime: async ([lon, now]: [number, number]): Promise<{ part: string; time: string }> =>
-    localTimeParts(lon, now) ?? { part: '', time: '' },
+  lastStation: async ([zh]: [boolean], _store: unknown, storage: Storage): Promise<Station[]> =>
+    (await readRecent(storage, zh, 1)).map(entry => entry.station),
+
+  loadFavoriteIds: (_args: [], _store: unknown, storage: Storage): Promise<string[]> =>
+    readJson(storage, FAVORITES, row => isStoredStation(row) ? row.id : null),
 
   loadFavorites: async ([zh]: [boolean], _store: unknown, storage: Storage): Promise<Station[]> =>
-    (await readStations(storage, FAVORITES)).map((s) => localizeStation(s, zh)),
+    readFavorites(storage, zh),
 
-  toggleFavorite: async (
-    [station]: [Station],
+  setFavorite: async (
+    [station, favorited, position]: [Station, boolean, number],
     _store: unknown,
     storage: Storage,
   ): Promise<{ ok: boolean; favorited: boolean }> => {
-    const kept = await readStations(storage, FAVORITES);
-    const exists = kept.some((s) => s.id === station.id);
-    const next = exists ? kept.filter((s) => s.id !== station.id) : [station, ...kept];
-    await writeJson(storage, FAVORITES, next);
-    return { ok: true, favorited: !exists };
-  },
-
-  loadRecent: async ([zh]: [boolean], _store: unknown, storage: Storage): Promise<Station[]> => {
-    const entries = await readJson(storage, RECENT, (v): Station | null => {
-      if (isStation(v)) return repairStation(v as Station & Record<string, unknown>);
-      if (v && typeof v === 'object' && isStation((v as Record<string, unknown>).station)) {
-        return (v as Record<string, unknown>).station as Station;
-      }
-      return null;
-    });
-    return entries.map((s) => localizeStation(s, zh));
+    const kept = await readFavorites(storage);
+    const existing = kept.findIndex((item) => item.id === station.id);
+    if (favorited && existing < 0) {
+      kept.splice(Math.max(0, position), 0, station);
+      await writeJson(storage, FAVORITES, kept);
+    } else if (!favorited && existing >= 0) {
+      kept.splice(existing, 1);
+      await writeJson(storage, FAVORITES, kept);
+    }
+    return { ok: true, favorited };
   },
 
   pushRecent: async (
@@ -622,14 +538,7 @@ const sources: Sources = {
     _store: unknown,
     storage: Storage,
   ): Promise<{ ok: boolean; favorited: boolean }> => {
-    const entries = await readJson(storage, RECENT, (v): { station: Station; at: number } | null => {
-      if (isStation(v)) return { station: v, at: 0 };
-      if (v && typeof v === 'object' && isStation((v as Record<string, unknown>).station)) {
-        const row = v as Record<string, unknown>;
-        return { station: row.station as Station, at: asNumber(row.at) };
-      }
-      return null;
-    });
+    const entries = await readRecent(storage);
     const next = [{ station, at: now }, ...entries.filter((e) => e.station.id !== station.id)].slice(0, RECENT_LIMIT);
     await writeJson(storage, RECENT, next);
     reportClick(station.id);
@@ -665,3 +574,7 @@ const sources: Sources = {
 
 export const answer: Answer = (source, args, store, storage, native) =>
   sources[source](args, store, storage, native);
+
+export const surfaces = { shuffleGlobe: 7, tunerNeedle: 3 };
+export const draw: Draw = (surface, args, ctx, frame) =>
+  surface === 'tunerNeedle' ? drawTunerNeedle(args, ctx, frame) : drawShuffleGlobe(surface, args, ctx, frame);

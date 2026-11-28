@@ -1,0 +1,19 @@
+test "resuming a short title with no metadata keeps both keys and the station name in place"
+  answer source lastStation with [{"id":"solo","name":"Solo","tagline":"","stream":"https://example.org/solo","fallback":"","favicon":"","country":"","countryEn":"","countryCode":"","flag":"","tags":[],"dialPosition":0.5,"hasCoordinates":false,"lat":0,"lon":0}]
+  clock data
+  clock +100
+  expect text "now-title" == "Solo"
+  expect tree missing "chips"
+  expect tree missing "station-country"
+  expect layout "fav-button" height == 56
+  expect layout "play-toggle" height == 56
+  tap "play-toggle"
+  expect state buffering == true
+  expect state favoriteDisabled == false
+  expect state scanning == false
+  expect text "now-title" == "Solo"
+  expect state wantPlay == true
+  expect layout "fav-button" height == 56
+  expect layout "play-toggle" height == 56
+  tap "play-toggle"
+  expect state status == "paused"

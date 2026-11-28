@@ -10,8 +10,12 @@ test "the app opens on the radio tab in standby"
   expect state nav.tab == "radio"
   expect text "status-label" == "待机"
   expect text "now-title" == "世界在等你"
-  expect text "now-sub" == "点下面的大按钮，随便去个地方"
-  expect text "freq-label" == "FM 87.5"
+  expect layout "station-caption" height >= 107.5
+  expect tree missing "now-sub"
+  expect tree missing "hint"
+  expect tree missing "chips"
+  expect tree missing "freq-label"
+  expect tree has "needle"
 
 test "the default filter label is the whole world"
   clock settle
@@ -39,22 +43,31 @@ test "applying the sheet saves prefs and starts tuning"
   tap "region-asia"
   tap "genre-jazz"
   tap "apply-sheet"
+  expect text "search-scope" == "亚洲 · 爵士"
+  expect state tuning == true
   clock settle
   expect state sheetOpen == false
   expect state regions.length == 1
   expect state genre == "jazz"
-  expect state tuning == true
   expect state dialRev == 1
 
-test "tuning jitters the needle then lands"
+test "the tuner starts scanning and returns to idle"
   tap "shuffle"
   expect state tuning == true
   expect state dialRev == 1
+  expect tree has "shuffle-globe"
+  expect disabled "fav-button"
+  expect text "station-message" == "正在寻找电台"
+  expect text "search-scope" == "全世界"
+  expect layout "fav-button" height == 56
+  expect layout "play-toggle" height == 56
   expect text "status-label" == "调频中…"
-  expect text "now-title" == "调频中…"
-  clock +1400
+  expect tree missing "now-title"
+  clock data
+  clock +4100
   clock settle
   expect state tuning == false
+  expect tree has "shuffle-globe"
   // The unreachable directory answer is an actionable toast; let it lapse so
   // the screen this test ends on is clean.
   clock +8000
@@ -73,36 +86,53 @@ test "the filter label reflects a chosen genre"
   tap "apply-sheet"
   clock settle
 
-test "the radio face keeps the dial between the band ends"
+test "the radio face keeps the decorative needle on the dial"
   clock settle
-  expect state curFreq >= 87.5
-  expect state curFreq <= 107.5
+  expect state curDialPosition >= 0
+  expect state curDialPosition <= 1
+  expect tree missing "dial-mhz"
+  expect tree missing "dial-fm"
+  expect tree missing "dial-88"
+  expect tree has "needle"
 
 test "favorites starts empty with its dashed prompt"
-  tap "tab-favorites"
+  tap "tab-library"
   clock data
   expect state favs == []
-  expect text "title-favorites" == "收藏"
+  expect text "book-favorites" == "收藏"
   expect text "favs-empty" == "♡还没有收藏遇到喜欢的台，点一下收音机旁的爱心，它就会住进这里。去随便听听"
 
 test "the favorites empty state goes back to the radio"
-  tap "tab-favorites"
+  tap "tab-library"
+  clock data
   tap "empty-go-radio"
   expect state nav.tab == "radio"
 
 test "the footprint tab reports zeros on a fresh app"
-  tap "tab-history"
+  tap "tab-library"
+  tap "book-history"
   clock data
-  expect text "title-history" == "足迹"
+  expect text "book-history" == "足迹"
   expect state foot.countryCount == 0
   expect state foot.stationCount == 0
-  expect text "foot-empty" == "还没有足迹。随机听过的每台电台都会记在这里。"
+  expect text "foot-empty" == "还没有足迹。听过的电台会按时间记在这里。"
 
-test "the tab bar carries the three screens"
+test "the two destinations open the station book on favorites and retain the in-session section"
   clock settle
-  expect text "tab-radio" == "收音机"
-  expect text "tab-favorites" == "收藏"
-  expect text "tab-history" == "足迹"
+  expect text "tab-radio" == "收听"
+  expect text "tab-library" == "电台簿"
+  expect tree missing "tab-history"
+  tap "tab-library"
+  expect tree has "feed-favorites"
+  expect tree missing "feed-history"
+  tap "book-history"
+  expect tree has "feed-history"
+  expect state cur.name == "library"
+  tap "tab-radio"
+  tap "tab-library"
+  expect tree has "feed-history"
+  tap "book-favorites"
+  expect tree has "feed-favorites"
 
 test "favorites toast when saved"
   clock settle
@@ -112,51 +142,103 @@ test "favorites toast when saved"
   clock +2600
   expect state toastOn == false
 
-test "dismissing the sheet keeps the chosen filters"
+test "tapping the backdrop discards edits to the saved filters"
   clock settle
-  clock data
   tap "open-filter"
-  clock settle
   tap "region-asia"
   tap "genre-jazz"
+  tap "apply-sheet"
+  clock data
+  tap "open-filter"
+  tap "region-all"
+  tap "genre-pop"
   tap "sheet-scrim-top"
   clock settle
-  clock data
   expect state sheetOpen == false
-  expect state regions.length == 1
+  expect state regions.0 == "asia"
   expect state genre == "jazz"
-  clock +2600
+  expect state dialRev == 1
+  expect focused "open-filter"
   tap "open-filter"
   clock settle
-  clock data
-  expect state draftRegions.length == 1
+  expect state draftRegions.0 == "asia"
   expect state draftGenre == "jazz"
+  reload
+  clock data
+  clock +5
+  expect state regions.0 == "asia"
+  expect state genre == "jazz"
 
-// cleanName truncates by rendered width, not characters: the station index is
-// pinned with `answer fetch` so the shuffle lands on a known name.
-test "a long CJK station name truncates to the dial's width"
+test "a short landscape window keeps the filter actions reachable" on web
+  resize 844x390
+  clock settle
+  tap "open-filter"
+  clock +400
+  expect layout "filter-sheet" height <= 374
+  expect text "sheet-title" == "想去哪儿听？"
+  type "app" key "ArrowRight"
+  expect state dialRev == 0
+  tap "genre-folk"
+  expect state draftGenre == "folk"
+  tap "apply-sheet"
+  clock settle
+  expect state sheetOpen == false
+  expect state genre == "folk"
+  expect state dialRev == 1
+  expect focused "open-filter"
+
+// Keep the full name available to each layout and to system media controls.
+test "a long CJK name retains all characters and drops the directory suffix"
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"cjk-width-1","name":"早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早 || Jazz,Piano","url_resolved":"https://example.org/cjk","url":"https://example.org/cjk","hls":0,"countrycode":"JP","country":"Japan","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"jazz"}]
   clock settle
   tap "shuffle"
   clock +1400
   clock settle
   expect state tuning == false
-  expect text "now-title" == "早早早早早早早早早早早早早早早早早早早早早早早…"
+  expect tree missing "now-title"
+  expect state curName == "早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早"
   // The pinned name is a worst-case-width fixture; end off the radio face so
   // the resting screen is not the oversized string.
-  tap "tab-favorites"
+  expect tree missing "freq-label"
+  tap "tab-library"
   clock data
 
-test "a long ASCII station name also cuts at the width budget"
+test "a selected station stays anonymous until audio starts"
+  answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"geo-fixture","name":"Tokyo Dial","url_resolved":"https://example.org/tokyo","countrycode":"JP","geo_lat":35.68,"geo_long":139.69}]
+  clock settle
+  tap "shuffle"
+  clock data
+  clock +100
+  expect disabled "shuffle"
+  expect disabled "fav-button"
+  expect text "station-message" == "正在寻找电台"
+  expect text "search-scope" == "全世界"
+  expect layout "fav-button" height == 56
+  expect layout "play-toggle" height == 56
+  expect state currentId == "geo-fixture"
+  expect state showStation == false
+  expect tree missing "now-title"
+  expect tree missing "station-country"
+  expect tree missing "station-coordinates"
+  expect tree has "shuffle-globe"
+  clock +700
+  expect state hasCoordinates == true
+  expect layout "station-caption" height >= 107.5
+  expect tree has "shuffle-globe"
+  expect tree has "shuffle"
+
+test "a long ASCII name is preserved for the two-line title"
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"ascii-width-1","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","url_resolved":"https://example.org/ascii","url":"https://example.org/ascii","hls":0,"countrycode":"US","country":"United States","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"rock"}]
   clock settle
   tap "shuffle"
   clock +1400
   clock settle
   expect state tuning == false
-  expect text "now-title" == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…"
-  tap "tab-favorites"
-  clock data
+  expect state curName == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  expect layout "station-caption" height >= 107.5
+  expect tree missing "station-coordinates"
+  expect tree missing "station-country"
+  expect tree missing "now-title"
 
 // A sweep that cannot reach the directory must offer a retry, not hang on
 // 「调频中」 or claim the world ran out of stations.
@@ -164,15 +246,19 @@ test "an unreachable directory offers a tap-to-retry toast"
   fail fetch "https://de1.api.radio-browser.info"
   fail fetch "https://all.api.radio-browser.info"
   clock settle
-  tap "shuffle"
+  tap "open-filter"
+  tap "genre-jazz"
+  tap "apply-sheet"
   clock +1400
   clock settle
   expect state tuning == false
   expect state toastAct == "retune"
-  expect text "toast" == "连不上电台目录，稍后再试点一下重试"
+  expect text "toast" == "无法加载电台目录重试"
   tap "toast-act"
   expect state tuning == true
   expect state dialRev == 2
+  expect state genre == "jazz"
+  expect state toastOn == false
   clock +1400
   clock settle
   expect state toastAct == "retune"
@@ -180,17 +266,40 @@ test "an unreachable directory offers a tap-to-retry toast"
   clock settle
   expect state toastOn == false
 
-test "an empty answer says so instead of shrugging"
+test "a successful filtered search without a match offers Change filters"
   answer fetch "https://de1.api.radio-browser.info" with 200 []
+  clock settle
+  tap "open-filter"
+  tap "region-asia"
+  tap "genre-jazz"
+  tap "apply-sheet"
+  clock +1400
+  clock settle
+  expect state tuning == false
+  expect state hasCurrent == false
+  expect state toastAct == "filters"
+  expect text "toast" == "没有找到符合筛选条件的可播放电台更改筛选条件"
+  tap "toast-act"
+  clock settle
+  expect state sheetOpen == true
+  expect state draftRegions.length == 1
+  expect state draftGenre == "jazz"
+  expect state dialRev == 1
+  expect state toastOn == false
+  tap "sheet-cancel"
+  clock settle
+
+test "an invalid directory response offers Retry"
+  answer fetch "https://de1.api.radio-browser.info" with 200 {}
+  answer fetch "https://all.api.radio-browser.info" with 503 {}
   clock settle
   tap "shuffle"
   clock +1400
   clock settle
   expect state tuning == false
-  expect state hasCurrent == false
-  expect state toastAct == ""
-  expect text "toast" == "这个筛选下暂时没有台在播"
-  clock +2600
+  expect state toastAct == "retune"
+  expect text "toast" == "无法加载电台目录重试"
+  clock +8000
   clock settle
 
 test "cancel drops the sheet's draft without committing it"
@@ -205,6 +314,7 @@ test "cancel drops the sheet's draft without committing it"
   expect state sheetOpen == false
   expect state regions.length == 0
   expect state genre == "all"
+  expect state dialRev == 0
   expect focused "open-filter"
   tap "open-filter"
   clock settle
@@ -218,10 +328,13 @@ test "Escape closes the sheet without committing" on web
   tap "open-filter"
   clock settle
   tap "region-europe"
+  tap "genre-jazz"
   type "app" key "Escape"
   clock settle
   expect state sheetOpen == false
   expect state regions.length == 0
+  expect state genre == "all"
+  expect state dialRev == 0
   expect focused "open-filter"
 
 test "Tab cycles the sheet's controls" on web
@@ -237,32 +350,166 @@ test "Tab cycles the sheet's controls" on web
   tap "sheet-cancel"
   clock settle
 
-test "the system media controls skip to the next station" on web
+test "the system next command respects the shuffle lock during buffering" on web
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"ms-1","name":"One","url_resolved":"https://example.org/a","url":"https://example.org/a","hls":0,"countrycode":"JP","country":"Japan","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"jazz"}]
   clock settle
   tap "shuffle"
-  clock +1400
-  clock settle
+  clock data
+  clock +100
   expect state hasCurrent == true
   expect mediasession owner == "player"
   expect mediasession has "nexttrack"
+  expect disabled "shuffle"
   tap "player" mediasession "nexttrack"
-  expect state tuning == true
-  expect state dialRev == 2
+  expect state dialRev == 1
   clock settle
   clock +8000
   clock settle
-  tap "tab-favorites"
+  tap "tab-library"
   clock data
 
 test "the space bar toggles without a focused button" on web
   clock settle
   type "app" key " "
   expect state tuning == true
-  clock settle
   type "app" key " "
-  expect state dialRev == 2
+  expect state dialRev == 1
   clock settle
   clock +8000
   clock settle
   expect state toastOn == false
+
+test "favorites and history have no mini player or transport bar"
+  answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"unconfirmed","name":"Quiet Station","url_resolved":"https://example.org/quiet","url":"https://example.org/quiet","hls":0,"countrycode":"JP","country":"Japan","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"jazz"}]
+  clock settle
+  tap "shuffle"
+  clock data
+  clock +100
+  expect state currentId == "unconfirmed"
+  expect state heard == false
+  expect tree missing "mini-player"
+  tap "tab-library"
+  clock data
+  expect tree has "favs-empty"
+  expect tree missing "mini-station"
+  expect tree missing "mini-toggle"
+  expect tree missing "mini-player"
+  tap "book-history"
+  clock data
+  expect tree has "foot-empty"
+  expect tree missing "mini-player"
+  expect tree missing "mini-toggle"
+  expect tree missing "mini-station"
+  tap "tab-radio"
+  expect tree missing "mini-player"
+
+test "automatic replacement stops after two additional stations" on web
+  // The reserved .invalid host cannot supply audio. The virtual clock covers
+  // both the startup deadline and the delay before the next sweep.
+  answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"broken-a","name":"Broken A","url_resolved":"https://streams.invalid/a","hls":0,"countrycode":"JP","codec":"MP3"},{"stationuuid":"broken-b","name":"Broken B","url_resolved":"https://streams.invalid/b","hls":0,"countrycode":"JP","codec":"MP3"},{"stationuuid":"broken-c","name":"Broken C","url_resolved":"https://streams.invalid/c","hls":0,"countrycode":"JP","codec":"MP3"},{"stationuuid":"broken-d","name":"Broken D","url_resolved":"https://streams.invalid/d","hls":0,"countrycode":"JP","codec":"MP3"}]
+  clock settle
+  tap "shuffle"
+  clock settle
+  clock +1400
+  clock +12900
+  clock settle
+  clock +1400
+  clock +12900
+  clock settle
+  clock +1400
+  clock +12900
+  clock settle
+  clock +1400
+  expect state dialRev == 3
+  expect state attempted.length == 3
+  expect state autoLeft == 0
+  expect state wantPlay == false
+  expect tree has "player-retry"
+  expect tree has "player-next"
+  tap "tab-library"
+  tap "book-history"
+  clock data
+  expect tree has "foot-empty"
+
+test "a confirmed station reveals zero coordinates and hides immediately on a new sweep"
+  answer source lastStation with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"dialPosition":0.5,"hasCoordinates":true,"lat":0,"lon":0}]
+  clock data
+  clock +100
+  expect text "now-title" == "Tokyo Community Radio"
+  expect text "station-coordinates" == "0.00°N · 0.00°E"
+  expect text "station-country" == "🇯🇵 日本"
+  expect tree missing "hint"
+  expect tree has "chips"
+  tap "shuffle"
+  expect disabled "shuffle"
+  expect tree missing "chips"
+  expect tree missing "now-title"
+  expect tree missing "station-coordinates"
+  expect tree missing "station-country"
+
+test "a confirmed station without coordinates reserves two title lines"
+  answer source lastStation with [{"id":"confirmed","name":"Independent Community Radio International Network","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"dialPosition":0.5,"hasCoordinates":false,"lat":0,"lon":0}]
+  clock data
+  clock +100
+  expect text "station-country" == "🇯🇵 日本"
+  expect tree missing "station-coordinates"
+  expect layout "now-title" height >= 59.5
+  expect layout "now-title" height <= 64.5
+  tap "fav-button"
+  clock data
+  tap "tab-library"
+  clock data
+  expect text "station-mark-confirmed" == "🇯🇵"
+
+
+test "dragging the filter handle dismisses the draft without tuning" on web
+  tap "open-filter"
+  tap "region-asia"
+  tap "genre-pop"
+  tap "sheet-grabber" drag 0 110 over 300
+  expect state sheetOpen == false
+  expect state dialRev == 0
+  expect state regions.length == 0
+  expect state genre == "all"
+  expect focused "open-filter"
+
+test "a named station and its manual retry never shuffle on failure" on web
+  answer source loadFavorites with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://streams.invalid/named","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"dialPosition":0.5,"hasCoordinates":true,"lat":0,"lon":0}]
+  clock data
+  tap "tab-library"
+  clock data
+  tap "station-confirmed"
+  expect state namedPlayback == true
+  expect state currentId == "confirmed"
+  expect text "fav-play-status" == "连接中…"
+  clock +13000
+  clock settle
+  expect state status == "failed"
+  expect text "fav-play-status" == "暂时无法播放 · 重试"
+  tap "station-confirmed"
+  clock +13000
+  clock settle
+  expect state status == "failed"
+  expect state currentId == "confirmed"
+  expect state dialRev == 0
+
+test "reloading listening history keeps the station book visible" on web
+  tap "tab-library"
+  tap "book-history"
+  tap "tab-radio"
+  tap "tab-library"
+  reload
+  clock data
+  expect state nav.tab == "library"
+  expect tree has "feed-history"
+  expect tree missing "feed-favorites"
+
+test "a history link opens its list and both sections switch within that same page"
+  at "/history"
+  expect tree has "feed-history"
+  tap "book-favorites"
+  expect state cur.name == "history"
+  expect tree has "feed-favorites"
+  tap "book-history"
+  expect state cur.name == "history"
+  expect tree has "feed-history"

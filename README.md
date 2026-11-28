@@ -1,8 +1,8 @@
-# Airwave — 用 Exact + radio-browser 做的三端网络电台
+# Airwave — 用 Exact + radio-browser 做的四端网络电台
 
-一份 Contract 同时出 **Web / iOS / macOS**，数据来自 [radio-browser.info](https://www.radio-browser.info/)（5.2 万个公开电台）。只播 https 流。
+一份 Contract 同时出 **Web / iOS / macOS / Android**，数据来自 [radio-browser.info](https://www.radio-browser.info/)（5.2 万个公开电台）。只播 https 流。
 
-## 截图（iOS）
+## 早期界面截图（iOS）
 
 <table>
   <tr>
@@ -35,13 +35,14 @@ source .tools/env.sh
 cd airwave
 bun exact.mjs web          # 浏览器开发循环
 bun exact.mjs test web     # 交互测试
+bun test tests/            # 换台缓存和旧版足迹数据回归测试
 bun exact.mjs mac --run    # macOS 原生
 bun exact.mjs ios --run    # iOS 模拟器
 ```
 
 ## 现在到哪一步
 
-四端都能跑：Web（`bun exact.mjs web-build --out dist`，13 个交互测试通过，已部署到 Cloudflare Pages）、macOS（`Airwave.app`）、iOS 模拟器、Android（真机已装）。UI 按 [docs/05-ui-redesign.md](docs/05-ui-redesign.md) 重做、并按 [docs/06-hig-review.md](docs/06-hig-review.md) 补上 Liquid Glass：三个 tab（**发现 / 世界 / 收藏**）+ 推入式搜索页（语言/编码筛选）+ 推入路由（热门榜 `/popular`、类型与国家）；世界页是**平台原生地图**（Apple 端 MapKit、web 端 OpenStreetMap、Android 端 Google Maps，SDK 的 @exact/maps 包；拖动/缩放/捏合全部原生手势），地图上按热度撒**浅绿圆点**（低缩放 ≤250 个、放大最多 600 个），**点图钉直接播那一台**，正在播的台圆点放大变深绿、显示台名并脉冲闪烁（Android 为静态放大）（不自动搜索/播放，停下只更新图钉；**手机/桌面端内置 7,991 座带坐标电台**（见 [docs/09-globe-plan.md](docs/09-globe-plan.md)），每次启动后台刷新，web 端首次在线拉取并缓存；播放面板是从底部起的 **sheet 路由**（可下拉、点面板外收起），里面是大封面 + LIVE + 三键 + 音量。已实现：分页加载（每页 40 条，滚到底自动续）、语言/编码筛选、**播放失败先用备用 `url` 重试、再自动连跳 2 台**（`.m3u8/.m3u/.pls` 直接过滤，错误按 network/decode/not-allowed 分文案；「换一台」按当前列表顺序换下一台）、静音记忆（恢复到静音前的音量）、列表骨架屏与首屏缓存（会话内 LRU，切 tab 秒回）、搜索历史、收藏与最近收听（`app:/data` JSON）、Media Session（锁屏与控制中心）、1024px 应用图标。截图在 `.research/shots/`。
+四端都能跑：Web（`bun exact.mjs web-build --out dist`，已部署到 Cloudflare Pages）、macOS（`Airwave.app`）、iOS 模拟器、Android。当前 UI 是复古收音机：两个主入口（**收听 / 电台簿**），主按钮按地区与类型随机选台，调频和落台时显示旋转地球；电台簿默认显示收藏，足迹按日期展示已成功播放的电台，并可展开国家与地区统计。已实现：播放失败先用备用 `url` 重试、再自动连跳 2 台，`.m3u8/.m3u/.pls` 过滤与分类错误提示，系统 Media Session（锁屏与控制中心）、筛选条件记忆、收藏与最近收听（`app:/data` JSON）、减少动态效果适配及 1024px 应用图标。
 
 未做（P2 之后）：HLS 流的自研播放（现在只做过滤与提示）、播放列表文件（`.m3u`/`.pls`）的解析、商店截图素材、iOS 真机签名（`DEVELOPMENT_TEAM`）与 Mac 公证（`bun exact.mjs release`）。
 

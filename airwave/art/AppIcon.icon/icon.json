@@ -1,0 +1,88 @@
+{
+  "fill": {
+    "solid": "srgb:0.95686,0.92549,0.87451,1"
+  },
+  "groups": [
+    {
+      "name": "Tuner",
+      "layers": [
+        {
+          "image-name": "dial.svg",
+          "name": "Tuner",
+          "glass": true,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              64
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.05
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.07
+      }
+    },
+    {
+      "name": "Earth",
+      "layers": [
+        {
+          "image-name": "globe.png",
+          "name": "Earth",
+          "glass": false,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              64
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.08
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Receiver",
+      "layers": [
+        {
+          "image-name": "case.svg",
+          "name": "Receiver",
+          "glass": true,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              64
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.09
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
