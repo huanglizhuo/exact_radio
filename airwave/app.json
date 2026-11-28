@@ -7,6 +7,8 @@
   "display": "standalone",
   "theme_color": "#F2F9FB",
   "audio_session": "playback",
+  "hatches": { "radio-globe": ["android"] },
+  "data": ["search", "still", "theme", "station", "country", "label", "lat", "lon"],
   "app": {
     "id": "com.lizhuo.airwave",
     "name": "漫游电台"

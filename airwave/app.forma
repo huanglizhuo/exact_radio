@@ -11,7 +11,7 @@ theme
   glassControl = light-dark(#EAF6FB, #314F66)
   segment = light-dark(#FFFFFF, #415F76)
   toastDark = light-dark(#203B4B, #0A1C2A)
-  tickInk = light-dark(#607F90, #9DB1C1)
+  heartRed = light-dark(#CA4147, #FF858A)
   iconCream = #F4FAFD scheme=fixed
   amber = light-dark(#BD6336, #FFBA85)
   brand = light-dark(#FF8047, #FF9767)

@@ -16,7 +16,7 @@ test "the app opens on the radio tab in standby"
   expect tree missing "hint"
   expect tree missing "chips"
   expect tree missing "freq-label"
-  expect tree has "needle"
+  expect tree missing "needle"
 
 test "the default filter label is the whole world"
   clock settle
@@ -75,10 +75,8 @@ test "the tuner starts scanning and returns to idle"
   clock settle
   expect state toastOn == false
 
-test "dragging the standby globe explores it without starting a station" on web
+test "swiping the passive globe leaves playback alone" on web
   tap "shuffle-globe" drag 64 24 over 300
-  expect state globeTouched == true
-  expect state globeDragX >= 1
   expect state dialRev == 0
   expect state wantPlay == false
   expect state currentId == ""
@@ -95,21 +93,18 @@ test "the filter label reflects a chosen genre"
   tap "apply-sheet"
   clock settle
 
-test "the radio face keeps the decorative needle on the dial"
+test "the compact radio face has playback controls without a dial"
   clock settle
-  expect state curDialPosition >= 0
-  expect state curDialPosition <= 1
-  expect tree missing "dial-mhz"
-  expect tree missing "dial-fm"
-  expect tree missing "dial-88"
-  expect tree has "needle"
+  expect tree missing "needle"
+  expect layout "radio-face" height <= 318
+  expect layout "play-toggle" height == 56
 
 test "favorites starts empty with its dashed prompt"
   tap "tab-library"
   clock data
   expect state favs == []
   expect text "book-favorites" == "收藏"
-  expect text "favs-empty" == "♡还没有收藏遇到喜欢的台，点一下收音机旁的爱心，它就会住进这里。去随便听听"
+  expect text "favs-empty" == "还没有收藏遇到喜欢的台，点一下收音机旁的爱心，它就会住进这里。去随便听听"
 
 test "the favorites empty state goes back to the radio"
   tap "tab-library"
@@ -149,13 +144,19 @@ test "the two destinations open the station book on favorites and retain the in-
   expect layout "book-header" height >= 63
   expect layout "book-header" height <= 66.5
 
-test "favorites toast when saved"
-  clock settle
+test "saving and removing a confirmed station only changes the heart"
+  answer source lastStation with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":true,"lat":0,"lon":0}]
+  clock data
+  clock +100
   tap "fav-button"
   clock data
-  expect state toastOn == true
-  clock +2600
-  expect state toastOn == false
+  expect state isFav == true
+  expect tree missing "toast"
+  tap "fav-button"
+  clock data
+  expect state isFav == false
+  expect tree missing "toast-act"
+  expect tree missing "toast"
 
 test "tapping the backdrop discards edits to the saved filters"
   clock settle
@@ -447,7 +448,7 @@ test "automatic replacement stops after two additional stations" on web
   expect tree has "foot-empty"
 
 test "a confirmed station reveals zero coordinates and hides immediately on a new sweep"
-  answer source lastStation with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"dialPosition":0.5,"hasCoordinates":true,"lat":0,"lon":0}]
+  answer source lastStation with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":true,"lat":0,"lon":0}]
   clock data
   clock +100
   expect text "now-title" == "Tokyo Community Radio"
@@ -463,7 +464,7 @@ test "a confirmed station reveals zero coordinates and hides immediately on a ne
   expect tree missing "station-country"
 
 test "a confirmed station without coordinates reserves two title lines"
-  answer source lastStation with [{"id":"confirmed","name":"Independent Community Radio International Network","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"dialPosition":0.5,"hasCoordinates":false,"lat":0,"lon":0}]
+  answer source lastStation with [{"id":"confirmed","name":"Independent Community Radio International Network","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":false,"lat":0,"lon":0}]
   clock data
   clock +100
   expect text "station-country" == "🇯🇵 日本"
@@ -489,7 +490,7 @@ test "dragging the filter handle dismisses the draft without tuning" on web
   expect focused "open-filter"
 
 test "a named station and its manual retry never shuffle on failure" on web
-  answer source loadFavorites with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://streams.invalid/named","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"dialPosition":0.5,"hasCoordinates":true,"lat":0,"lon":0}]
+  answer source loadFavorites with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://streams.invalid/named","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":true,"lat":0,"lon":0}]
   clock data
   tap "tab-library"
   clock data

@@ -1,5 +1,5 @@
 test "resuming a short title with no metadata keeps both keys and the station name in place"
-  answer source lastStation with [{"id":"solo","name":"Solo","tagline":"","stream":"https://example.org/solo","fallback":"","favicon":"","country":"","countryEn":"","countryCode":"","flag":"","tags":[],"dialPosition":0.5,"hasCoordinates":false,"lat":0,"lon":0}]
+  answer source lastStation with [{"id":"solo","name":"Solo","tagline":"","stream":"https://example.org/solo","fallback":"","favicon":"","country":"","countryEn":"","countryCode":"","flag":"","tags":[],"hasCoordinates":false,"lat":0,"lon":0}]
   clock data
   clock +100
   expect text "now-title" == "Solo"

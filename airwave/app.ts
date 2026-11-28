@@ -4,8 +4,7 @@
 // CORS open. Its house rules ask for an identifiable User-Agent and one `/json/url/{uuid}`
 // per play (which we send from `pushRecent`), and that clients never hard-code one server.
 import { drawShuffleGlobe } from './shuffle-globe';
-import { drawTunerNeedle } from './tuner-needle';
-import type { Answer, Draw, Sources } from './app.contract.d.ts';
+import type { Answer, Draw, Result, Sources, Storage } from './app.contract.d.ts';
 
 const PRIMARY = 'https://de1.api.radio-browser.info';
 const ALIAS = 'https://all.api.radio-browser.info';
@@ -22,25 +21,8 @@ export const grants = [
   'fs.write app:/data',
 ].join('\n');
 
-type Station = {
-  id: string;
-  name: string;
-  tagline: string;
-  stream: string;
-  /** The plain `url` from the index: tried once if `stream` fails. */
-  fallback: string;
-  favicon: string;
-  country: string;
-  /** English display name kept raw so reads can localize per locale. */
-  countryEn: string;
-  countryCode: string;
-  tags: string[];
-  flag: string;
-  dialPosition: number;
-  hasCoordinates: boolean;
-  lat: number;
-  lon: number;
-};
+type Station = Result<'lastStation'>[number];
+type CountryCount = Result<'footprint'>['countries'][number];
 
 /** The country's flag emoji from its ISO code, for the favorites tile. */
 function flagOf(cc: string): string {
@@ -48,24 +30,6 @@ function flagOf(cc: string): string {
     ? String.fromCodePoint(0x1f1e6 + cc.charCodeAt(0) - 65, 0x1f1e6 + cc.charCodeAt(1) - 65)
     : '\u{1F310}';
 }
-
-/** A repeatable position for the decorative needle. */
-function dialPositionOf(id: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i += 1) {
-    hash ^= id.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) / 0xffffffff;
-}
-
-type Storage = {
-  fs: {
-    readFile(path: string): Promise<ArrayBuffer>;
-    atomicWriteFile(path: string, bytes: Uint8Array): Promise<void>;
-    mkdir(path: string): Promise<void>;
-  };
-};
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -297,7 +261,7 @@ function selectedStation(candidate: Candidate, zh: boolean): Station {
     name: cleanName(candidate.name, hostOf(stream)),
     fallback: fallbackFor(candidate.fallback, stream),
     favicon: /^https:\/\//i.test(candidate.favicon) ? candidate.favicon : '',
-    flag: flagOf(countryCode), dialPosition: dialPositionOf(id),
+    flag: flagOf(countryCode),
     hasCoordinates: validGeo, lat: validGeo ? lat : 0, lon: validGeo ? lon : 0,
   };
 }
@@ -344,7 +308,7 @@ function repairStation(v: unknown, zh?: boolean): Station | null {
   return {
     id: v.id, name: v.name, stream: v.stream, fallback: asString(v.fallback), favicon: asString(v.favicon),
     countryCode, countryEn, tags, country: displayCountry, tagline: taglineOf(displayCountry, tags),
-    flag: flagOf(countryCode), dialPosition: dialPositionOf(v.id), hasCoordinates, lat, lon,
+    flag: flagOf(countryCode), hasCoordinates, lat, lon,
   };
 }
 
@@ -393,7 +357,7 @@ function localDay(at: number, offsetMinutes: number): number | null {
 const sources: Sources = {
   // Widths come from the native text layout at the current system font size.
   // Skip a chip wider than the receiver without spending a row on it.
-  fitTags: ([tags, widths, available]: [string[], number[], number]) => {
+  fitTags: ([tags, widths, available]) => {
     const visible: string[] = [];
     let remaining = available;
     let row = 1;
@@ -411,13 +375,7 @@ const sources: Sources = {
     return visible;
   },
 
-  shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh]: [
-    number,
-    string[],
-    string,
-    string[],
-    boolean,
-  ]): Promise<{ rev: number; station: Station | null; note: string }[]> => {
+  shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh]) => {
     const codes = regionKeys.flatMap((k) => REGIONS[k] ?? []);
     const excluded = new Set(exclude);
     const tag = GENRE_TAG[genreKey] ?? '';
@@ -486,13 +444,8 @@ const sources: Sources = {
   },
 
   // Use the same confirmed plays for the date groups, country counts and last station.
-  footprint: async ([zh, offsetMinutes]: [boolean, number], _store: unknown, storage: Storage): Promise<{
-    countryCount: number;
-    stationCount: number;
-    countries: { cc: string; country: string; count: number; flag: string }[];
-    recent: { station: Station; at: number; startsDay: boolean }[];
-  }> => {
-    const counts = new Map<string, { cc: string; country: string; count: number; flag: string }>();
+  footprint: async ([zh, offsetMinutes], _store, storage) => {
+    const counts = new Map<string, CountryCount>();
     let previousDay: number | null | undefined;
     const recent = (await readRecent(storage, zh)).map(({ station, at }) => {
       const cc = station.countryCode || '??';
@@ -513,48 +466,37 @@ const sources: Sources = {
     };
   },
 
-  lastStation: async ([zh]: [boolean], _store: unknown, storage: Storage): Promise<Station[]> =>
+  lastStation: async ([zh], _store, storage) =>
     (await readRecent(storage, zh, 1)).map(entry => entry.station),
 
-  loadFavoriteIds: (_args: [], _store: unknown, storage: Storage): Promise<string[]> =>
+  loadFavoriteIds: (_args, _store, storage) =>
     readJson(storage, FAVORITES, row => isStoredStation(row) ? row.id : null),
 
-  loadFavorites: async ([zh]: [boolean], _store: unknown, storage: Storage): Promise<Station[]> =>
+  loadFavorites: ([zh], _store, storage) =>
     readFavorites(storage, zh),
 
-  setFavorite: async (
-    [station, favorited, position]: [Station, boolean, number],
-    _store: unknown,
-    storage: Storage,
-  ): Promise<{ ok: boolean; favorited: boolean }> => {
+  setFavorite: async ([station, favorited], _store, storage) => {
     const kept = await readFavorites(storage);
     const existing = kept.findIndex((item) => item.id === station.id);
     if (favorited && existing < 0) {
-      kept.splice(Math.max(0, position), 0, station);
+      kept.unshift(station);
       await writeJson(storage, FAVORITES, kept);
     } else if (!favorited && existing >= 0) {
       kept.splice(existing, 1);
       await writeJson(storage, FAVORITES, kept);
     }
-    return { ok: true, favorited };
+    return { ok: true };
   },
 
-  pushRecent: async (
-    [station, now]: [Station, number],
-    _store: unknown,
-    storage: Storage,
-  ): Promise<{ ok: boolean; favorited: boolean }> => {
+  pushRecent: async ([station, now], _store, storage) => {
     const entries = await readRecent(storage);
     const next = [{ station, at: now }, ...entries.filter((e) => e.station.id !== station.id)].slice(0, RECENT_LIMIT);
     await writeJson(storage, RECENT, next);
     reportClick(station.id);
-    return { ok: true, favorited: false };
+    return { ok: true };
   },
 
-  loadPrefs: async (_args: [], _store: unknown, storage: Storage): Promise<{
-    regions: string[];
-    genre: string;
-  }> => {
+  loadPrefs: async (_args, _store, storage) => {
     try {
       const raw: unknown = JSON.parse(decoder.decode(await storage.fs.readFile(PREFS)));
       if (!raw || typeof raw !== 'object') return { regions: [], genre: '' };
@@ -568,19 +510,14 @@ const sources: Sources = {
     }
   },
 
-  savePrefs: async (
-    [regions, genre]: [string[], string],
-    _store: unknown,
-    storage: Storage,
-  ): Promise<{ ok: boolean; favorited: boolean }> => {
+  savePrefs: async ([regions, genre], _store, storage) => {
     await writeJson(storage, PREFS, { regions, genre });
-    return { ok: true, favorited: false };
+    return { ok: true };
   },
 };
 
 export const answer: Answer = (source, args, store, storage, native) =>
   sources[source](args, store, storage, native);
 
-export const surfaces = { shuffleGlobe: 11, tunerNeedle: 4 };
-export const draw: Draw = (surface, args, ctx, frame) =>
-  surface === 'tunerNeedle' ? drawTunerNeedle(args, ctx, frame) : drawShuffleGlobe(args, ctx, frame);
+export const surfaces = { shuffleGlobe: 9 };
+export const draw: Draw = (_surface, args, ctx, frame) => drawShuffleGlobe(args, ctx, frame);
