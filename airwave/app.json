@@ -2,7 +2,7 @@
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "漫游电台",
   "short_name": "漫游电台",
-  "id": "com.lizhuo.airwave",
+  "id": "com.clothpath.airwave",
   "start_url": "/",
   "display": "standalone",
   "theme_color": "#F2F9FB",
@@ -11,7 +11,7 @@
   "hatches": { "radio-globe": ["android"] },
   "data": ["search", "still", "theme", "station", "country", "label", "lat", "lon"],
   "app": {
-    "id": "com.lizhuo.airwave",
+    "id": "com.clothpath.airwave",
     "name": "漫游电台"
   },
   "strings": {
@@ -66,9 +66,9 @@
   "deploy": {
     "store": {
       "web": "0",
-      "ios": "A",
+      "ios": "0",
       "macos": "A",
-      "android": "A"
+      "android": "0"
     },
     "channels": {
       "prod": "https://airwave-76y.pages.dev/updates"

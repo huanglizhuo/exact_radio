@@ -30,8 +30,9 @@ Live at <https://airwave-76y.pages.dev/>.
 - Runner: `lizhuo-macbook-exact`, installed at `~/runners/actions-runner-exact`,
   label `macos`, registered to this repo only (the other runners on this Mac
   belong to PodParrot / FuseBar / PhotoFind).
-- Runner currently runs via `nohup ./run.sh`; after a reboot restart it, or make
-  it a service: `cd ~/runners/actions-runner-exact && ./svc.sh install && ./svc.sh start`.
+- The runner is installed as a per-user launch agent. Check it with
+  `cd ~/runners/actions-runner-exact && ./svc.sh status` after login.
+  The `airwave-store-mac` label selects this machine for native releases.
 - The workflow sets `EXACT=/Users/lizhuo/owork/e-asr/.extern/exact` because the
   SDK checkout is gitignored and lives outside the runner workspace.
 - Wrangler auth is the user's OAuth login (`~/Library/Preferences/.wrangler`).

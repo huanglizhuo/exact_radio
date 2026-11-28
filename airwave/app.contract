@@ -874,6 +874,8 @@ component App
                       view min-height=44 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center"
                         border="1.5px solid ink" background-color=chipOn(draftGenre == k)
                         text genreName(k) font-size="min(-exact-subheadline, 14px)" font-weight=500 color=chipFg(draftGenre == k)
+              link href="https://radio.clothpath.com/privacy/" testId="privacy-policy" min-height=44
+                text t("privacy-policy") font-size="min(-exact-subheadline, 14px)" color="muted"
           button id="apply-sheet" -exact-press-scale=0.96 press=applySheet testId="apply-sheet" appearance="none" padding=0 flex-shrink=0
             view min-height=54 border-radius=27 display="flex" align-items="center" justify-content="center"
               background-color="brand"

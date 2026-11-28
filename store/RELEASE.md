@@ -1,0 +1,29 @@
+# 漫游电台商店发布
+
+应用标识为 `com.clothpath.airwave`。中英文商品页文案在 `listing.json`，商店图片在 `media/`。介绍、隐私和支持页面由独立的 Pages 项目 `clothpath-radio` 提供，`site/` 更新到 main 后自动部署。[官网](https://radio.clothpath.com/)
+
+## GitHub Actions
+
+在 Actions 中选择 **Store release**，选择 main、平台、版本和构建号。官网发布和商店发布使用本仓库的 Mac runner，其专用标签为 `airwave-store-mac`。启动服务随 macOS 用户登录运行。
+
+| 操作 | iOS | Android |
+| --- | --- | --- |
+| build | 生成发行签名 IPA | 生成上传密钥签名 AAB |
+| upload | 上传 IPA 至 App Store Connect，等待 Apple 处理 | 将新版本号的 AAB 发到内部测试轨道 |
+| submit | 将指定版本下已处理的构建关联至同版本商店草稿，提交审核 | 将已进入内部测试的指定版本号提交到正式轨道 |
+
+每次上传使用新构建号。提交时复用测试过的构建号。iOS 的对应版本草稿、商品信息与必填声明需已在控制台就绪，Android 应用需先完成控制台建档和首次上传。Google Play 的审核及管理式发布设置会影响用户实际可见的时间。Android 正式轨道已有草稿或分阶段发布时，请先在控制台处理。
+
+## 签名和账号
+
+当前 Mac 使用登录钥匙串中的 Apple Distribution 身份与已授权的 `asc` 登录。发行描述文件、身份指纹、Android 上传密钥和对应口令在运行用户的 `~/Library/Application Support/clothpath/airwave-release/`，目录仅账户本人可访问。迁移 runner 或轮换证书时需要重新配置该目录。请将 Android 上传密钥及其口令备份至开发者自己的加密存储。
+
+Play 自动上传读取 GitHub Environment **airwave-stores** 中的 `PLAY_SERVICE_ACCOUNT_JSON`。该服务账号需获得本应用相应测试和正式轨道的发布权限。环境只允许 main 分支部署。商店构建号由输入指定，原生 iOS 和 Android 新功能随商店构建交付。
+
+## 审核资料
+
+审核人员可直接点击「随便听听」，播放后点爱心，然后进入电台簿查看收藏和足迹。锁屏或切到后台后，使用系统媒体播放卡暂停和恢复同一电台。隐私政策位于收听页右上角的地区筛选面板。
+
+- [App Store Connect](https://appstoreconnect.apple.com/apps/6840402254/distribution)
+- [隐私政策](https://radio.clothpath.com/privacy/)
+- [用户支持和内容下架请求](https://radio.clothpath.com/support/)

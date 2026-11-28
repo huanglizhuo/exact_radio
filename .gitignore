@@ -27,3 +27,16 @@ origin/
 .dev.vars*
 !.dev.vars.example
 !.env.example
+
+# Store signing and publisher credentials live outside this checkout.
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+*service-account*.json
+*service_account*.json
+play-publisher.json
+*.ipa
+*.aab
+.cloudflare/

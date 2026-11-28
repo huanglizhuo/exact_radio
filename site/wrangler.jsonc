@@ -1,0 +1,5 @@
+{
+  "name": "clothpath-radio",
+  "pages_build_output_dir": "../airwave/target/store-site",
+  "compatibility_date": "2026-11-01"
+}

@@ -1,0 +1,87 @@
+name: Store release
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Store platform
+        type: choice
+        options: [ios, android]
+        required: true
+      operation:
+        description: Build, upload to testing, or submit for production review
+        type: choice
+        options: [build, upload, submit]
+        required: true
+      version:
+        description: Marketing version
+        type: string
+        default: '1.0.0'
+        required: true
+      build_number:
+        description: Integer version code or Apple build number
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: airwave-store-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64, airwave-store-mac]
+    timeout-minutes: 90
+    environment: airwave-stores
+    env:
+      EXACT: /Users/lizhuo/owork/e-asr/.extern/exact
+      EXACT_VERSION: ${{ inputs.version }}
+      EXACT_BUILD_NUMBER: ${{ inputs.build_number }}
+      PLATFORM: ${{ inputs.platform }}
+      APPLE_APP_ID: '6840402254'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build signed package
+        if: inputs.operation != 'submit'
+        run: scripts/store-build.sh "$PLATFORM"
+      - name: Upload to App Store Connect
+        if: inputs.platform == 'ios' && inputs.operation == 'upload'
+        run: |
+          /opt/homebrew/bin/asc builds upload --app-id "$APPLE_APP_ID" \
+            --file airwave/target/store/RoamRadio.ipa --version "$EXACT_VERSION" \
+            --build-number "$EXACT_BUILD_NUMBER" --wait
+      - name: Submit existing iOS build for App Review
+        if: inputs.platform == 'ios' && inputs.operation == 'submit'
+        run: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:$PATH"
+          build_id=$(asc builds list --app-id "$APPLE_APP_ID" --platform IOS --version "$EXACT_VERSION" |
+            jq -er --arg n "$EXACT_BUILD_NUMBER" '.data[] | select(.buildNumber == $n and .processingState == "VALID") | .id')
+          version_id=$(asc versions list --app-id "$APPLE_APP_ID" |
+            jq -er --arg v "$EXACT_VERSION" '.data[] | select(.versionString == $v and .platform == "IOS") | .id')
+          asc versions set-build --version-id "$version_id" --build-id "$build_id"
+          asc versions submit --version-id "$version_id"
+      - name: Upload Android bundle to Google Play
+        if: inputs.platform == 'android' && inputs.operation == 'upload'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.clothpath.airwave
+          releaseFiles: airwave/target/android/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+      - name: Get short-lived Play publishing token
+        if: inputs.platform == 'android' && inputs.operation == 'submit'
+        id: play
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Promote tested Android build to production
+        if: inputs.platform == 'android' && inputs.operation == 'submit'
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
+        run: python3 scripts/promote-play.py

@@ -1,0 +1,24 @@
+name: Deploy radio.clothpath.com
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/images/ios-radio.webp', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: airwave-store-site
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64, airwave-store-mac]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: scripts/build-store-site.sh
+      - working-directory: site
+        run: |
+          export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+          npx --yes wrangler@4.169.0 pages deploy ../airwave/target/store-site --project-name clothpath-radio --branch main
