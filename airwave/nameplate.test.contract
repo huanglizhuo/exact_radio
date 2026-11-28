@@ -19,4 +19,5 @@ test "resuming a short title with no metadata keeps both keys and the station na
   expect layout "play-toggle" height == 56
   tap "play-toggle"
   expect state status == "paused"
+  expect state skyAnimation == "none"
   expect tree has "player"

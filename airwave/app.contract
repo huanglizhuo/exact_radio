@@ -127,8 +127,10 @@ component App
   state bookSelectionRoute = "library" persist window
   state bookHistorySelected = false persist window
   state showCountries = false
-  state favoritesTop = 0
-  state historyTop = 0
+  state favoritesOffset = 0
+  state favoritesKey: option<string> = none
+  state historyOffset = 0
+  state historyKey: option<string> = none
   state sheetOpen = false
   state easternLight = false
   state toastText = ""
@@ -193,6 +195,7 @@ component App
   derive scanning = tuning or autoPending or (not showStation and wantPlay and (status == "loading" or status == "reconnecting"))
   derive skyWash = "linear-gradient(90deg, skyEdge 0%, skyGlow 58%, sky 100%)"
   derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not sheetOpen
+  derive skyAnimation = radioVisible and playing and showStation and not still ? "skyDrift 25s ease-in-out infinite alternate" : "none"
   derive shuffleLocked = scanning or buffering or (wantPlay and status == "reconnecting")
   derive favoriteDisabled = not showStation or favoritesPending or pending(savedList)
   derive stationTags = match faceStation { case some(s) => s.tags, case none => [] }
@@ -278,24 +281,42 @@ component App
   action step
     nowMs = performanceNow()
 
+  // Claim horizontal drags so releasing over a button cannot activate it. Vertical drags scroll the list.
+  action ignoreBookDrag(dx: number, dy: number)
+
   action chooseBook(history: bool)
     step()
     bookSelectionRoute = cur.name
     bookHistorySelected = history
+    restoreBookPosition(history)
+
+  action restoreBookPosition(history: bool)
+    let anchor = history ? historyKey : favoritesKey
+    match anchor
+      case some(key)
+        if history
+          scrollIntoView("book-history-list", key, offset=historyOffset)
+        else
+          scrollIntoView("book-saved-list", key, offset=favoritesOffset)
+      case none
 
   action toggleCountries
     showCountries = not showCountries
 
-  action saveFavoritesTop(x: number, y: number)
-    favoritesTop = max(0, y)
+  action saveFavoritesPosition(x: number, y: number, event: ScrollEvent)
+    favoritesKey = event.firstVisibleKey
+    favoritesOffset = event.firstVisibleOffset
 
-  action saveHistoryTop(x: number, y: number)
-    historyTop = max(0, y)
+  action saveHistoryPosition(x: number, y: number, event: ScrollEvent)
+    historyKey = event.firstVisibleKey
+    historyOffset = event.firstVisibleOffset
 
   action selectTab(name: string)
     step()
     switchedTabs = switchedTabs or nav.tab != name
     nav = select(nav, name)
+    if name == "library"
+      restoreBookPosition(showingHistory)
 
   action goRadio
     selectTab("radio")
@@ -310,6 +331,8 @@ component App
       bookHistorySelected = route == "history"
     switchedTabs = switchedTabs or next.tab != nav.tab
     nav = next
+    if next.tab == "library"
+      restoreBookPosition(showingHistory)
 
   action showToast(msg: string, act: string)
     toastRev = toastRev + 1
@@ -643,7 +666,7 @@ component App
 
                       column width="100%" flex=1 min-height=0 align-items="center" justify-content="center" position="relative" overflow="hidden"
                         view position="absolute" inset=0 pointer-events="none" aria-hidden=true
-                          animation=(radioVisible and not still ? "skyDrift 25s ease-in-out infinite alternate" : "none")
+                          animation=skyAnimation
                           view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 32% 48%, skyBloom, transparent)" opacity=(easternLight ? 0 : 1) transition=(still ? "none" : "opacity 2s ease-in-out")
                           view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 68% 48%, skyBloom, transparent)" opacity=(easternLight ? 1 : 0) transition=(still ? "none" : "opacity 2s ease-in-out")
                         view position="relative" width="100%" height="100%" max-height=266 testId="shuffle-globe" aria-label=t("globe-aria")
@@ -721,74 +744,63 @@ component App
                     view height="calc(72px + max(8px, var(--exact-safe-area-inset-bottom)))" flex-shrink=0 aria-hidden=true
 
                   else if nav.tab == "library" and e.id == cur.id
-                    row align-items="center" gap=8 padding="14px 22px 8px" flex-shrink=0 testId="book-header"
-                      text t("tab-library") role="heading" aria-level=1 color="ink" font-size="2rem" line-height=1.2 font-weight=700 max-width="62%" testId="book-title"
-                      column flex=1 min-width=0 min-height=44 justify-content="center" align-items="flex-end"
-                        if showingHistory and foot.countryCount > 0
-                          button appearance="none" font-size="0.8125rem" color="muted" padding="0 4px" min-height=44 max-width="100%" press=toggleCountries aria-expanded=showCountries testId="places-summary"
-                            text `${foot.countryCount == 1 ? t("book-place-one") : t("book-places", n=foot.countryCount.toFixed(0))} ${showCountries ? "▴" : "▾"}`
-                        else if not showingHistory and (not pending(favs) or favs.length > 0)
-                          text (favs.length == 1 ? t("book-station-one") : t("favs-count", n=favs.length.toFixed(0))) font-size="0.8125rem" color="muted"
-                    row role="radiogroup" aria-label=t("tab-library") margin="0 20px 8px" padding=3 border-radius=16 background-color="chipBg" gap=4 flex-shrink=0
-                      for section in ["favorites", "history"] key=section
-                        button role="radio" aria-checked=((section == "history") == showingHistory) press=chooseBook(section == "history") testId=`book-${section}`
-                          appearance="none" min-height=44 padding="4px 6px" flex=1 border-radius=14 background-color=((section == "history") == showingHistory ? "segment" : "transparent")
-                          text (section == "history" ? t("tab-footprint") : t("tab-favorites")) font-size="1rem" font-weight=600 color=((section == "history") == showingHistory ? "ink" : "muted") text-align="center"
+                    column flex=1 min-height=0 pan=ignoreBookDrag touch-action="pan-y"
+                      row align-items="center" gap=8 padding="14px 22px 8px" flex-shrink=0 testId="book-header"
+                        text t("tab-library") role="heading" aria-level=1 color="ink" font-size="2rem" line-height=1.2 font-weight=700 max-width="62%" testId="book-title"
+                        column flex=1 min-width=0 min-height=44 justify-content="center" align-items="flex-end"
+                          if showingHistory and foot.countryCount > 0
+                            button appearance="none" font-size="0.8125rem" color="muted" padding="0 4px" min-height=44 max-width="100%" press=toggleCountries aria-expanded=showCountries testId="places-summary"
+                              text `${foot.countryCount == 1 ? t("book-place-one") : t("book-places", n=foot.countryCount.toFixed(0))} ${showCountries ? "▴" : "▾"}`
+                          else if not showingHistory and (not pending(favs) or favs.length > 0)
+                            text (favs.length == 1 ? t("book-station-one") : t("favs-count", n=favs.length.toFixed(0))) font-size="0.8125rem" color="muted"
+                      row role="radiogroup" aria-label=t("tab-library") margin="0 20px 8px" padding=3 border-radius=16 background-color="chipBg" gap=4 flex-shrink=0
+                        for section in ["favorites", "history"] key=section
+                          button role="radio" aria-checked=((section == "history") == showingHistory) press=chooseBook(section == "history") testId=`book-${section}`
+                            appearance="none" min-height=44 padding="4px 6px" flex=1 border-radius=14 background-color=((section == "history") == showingHistory ? "segment" : "transparent")
+                            text (section == "history" ? t("tab-footprint") : t("tab-favorites")) font-size="1rem" font-weight=600 color=((section == "history") == showingHistory ? "ink" : "muted") text-align="center"
 
-                    if not showingHistory
-                      list id="book-saved-list" testId="feed-favorites" appearance="none" virtualized=true estimated-item-height=75 flex=1 min-height=0
-                        padding="0 20px calc(82px + var(--exact-safe-area-inset-bottom))" scrollTop=favoritesTop scroll=saveFavoritesTop
-                        if favs.length == 0 and not pending(favs)
-                          column margin-top=40 padding="28px 24px" border-radius=22 align-items="center" gap=10
-                            border="1.5px dashed dash" testId="favs-empty"
-                            FavoriteHeart(filled=false, size=32)
-                            text t("favs-empty-title") font-size="1.0625rem" font-weight=600
-                            text t("favs-empty-body")
-                              font-size="0.875rem" color="muted" text-align="center" line-height=1.5
-                            button -exact-press-scale=0.96 press=goRadio testId="empty-go-radio" appearance="none" padding=0
-                              view min-height=44 padding="0 22px" border-radius=22 display="flex" align-items="center" justify-content="center"
-                                background-color="ink"
-                                text t("favs-go") font-size="0.875rem" font-weight=600 color="paper"
-                        for s in favs key=s.id
-                          row gap=10 min-height=75 align-items="center" padding="7px 0" border-bottom="1px solid dash"
-                            button -exact-press-scale=0.96 press=play(s) testId=`station-${s.id}` appearance="none" padding=0 flex=1 min-width=0
-                              row gap=14 align-items="center" padding="4px 2px"
-                                view min-width=44 min-height=44 flex-shrink=0 border-radius=22 display="flex" align-items="center" justify-content="center" background-color="chipBg" testId=`station-mark-${s.id}`
-                                  text s.flag font-size="min(-exact-title2, 28px)" line-height=1.25 color="chipText"
-                                column flex=1 min-width=0 gap=3 align-items="flex-start"
-                                  text s.name color="ink" font-size="1rem" font-weight=600 width="100%" text-align="start" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" line-clamp=1 testId=`station-name-${s.id}`
-                                  text s.tagline font-size="0.8125rem" color="muted" width="100%" text-align="start" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" line-clamp=1
-                                  if s.id == currentId and listStatus != ""
-                                    text listStatus font-size="0.8125rem" color="brandDeep" text-align="start" aria-live="polite" testId="fav-play-status"
-                            button -exact-press-scale=0.96 press=removeFav(s) testId=`unfav-${s.id}` appearance="none" padding=0 aria-label=t("unfav-aria", n=s.name)
-                              view width="2.75rem" height="2.75rem" flex=0 border-radius="1.375rem" display="flex" align-items="center" justify-content="center"
-                                background-color="transparent"
-                                FavoriteHeart(filled=true, size=21)
+                      if not showingHistory
+                        list id="book-saved-list" testId="feed-favorites" appearance="none" touch-action="pan-y" scrollbar-width="none" virtualized=true estimated-item-height=76 flex=1 min-height=0
+                          padding="0 20px calc(82px + var(--exact-safe-area-inset-bottom))" scroll=saveFavoritesPosition
+                          if favs.length == 0 and not pending(favs)
+                            column margin-top=40 padding="28px 24px" border-radius=22 align-items="center" gap=10
+                              border="1.5px dashed dash" testId="favs-empty"
+                              FavoriteHeart(filled=false, size=32)
+                              text t("favs-empty-title") font-size="1.0625rem" font-weight=600
+                              text t("favs-empty-body")
+                                font-size="0.875rem" color="muted" text-align="center" line-height=1.5
+                              button -exact-press-scale=0.96 press=goRadio testId="empty-go-radio" appearance="none" padding=0
+                                view min-height=44 padding="0 22px" border-radius=22 display="flex" align-items="center" justify-content="center"
+                                  background-color="ink"
+                                  text t("favs-go") font-size="0.875rem" font-weight=600 color="paper"
+                          for s in favs key=s.id
+                            row gap=8 min-height=68 align-items="center" padding="4px 8px 4px 12px" margin-bottom=8 border-radius=16 background-color="panel"
+                              button -exact-press-scale=0.98 press=play(s) testId=`station-${s.id}` appearance="none" padding=0 flex=1 min-width=0
+                                BookStationDetails(station=s, subtitle=s.tagline, history=false, status=(s.id == currentId ? listStatus : ""))
+                              button -exact-press-scale=0.96 press=removeFav(s) testId=`unfav-${s.id}` appearance="none" padding=0 aria-label=t("unfav-aria", n=s.name)
+                                view width="2.75rem" height="2.75rem" flex=0 border-radius="1.375rem" display="flex" align-items="center" justify-content="center"
+                                  background-color="transparent"
+                                  FavoriteHeart(filled=true, size=21)
 
-                    else
-                      list id="book-history-list" testId="feed-history" appearance="none" virtualized=true estimated-item-height=78 flex=1 min-height=0
-                        padding="0 20px calc(82px + var(--exact-safe-area-inset-bottom))" scrollTop=historyTop scroll=saveHistoryTop
-                        if showCountries and foot.countryCount > 0
-                          row flex-wrap="wrap" gap=8 margin-bottom=12
-                            for c in foot.countries key=c.cc
-                              text `${c.flag} ${countrySummary(c)}` aria-label=countrySummary(c) testId=`place-${c.cc}`
-                                padding="7px 12px" max-width="100%" border-radius=17 background-color="panel" font-size="0.875rem" line-height=1.4 color="ink"
-                        if foot.stationCount == 0 and not pending(foot)
-                          text t("foot-empty") font-size="0.9375rem" color="muted" text-align="center" padding="36px 12px" testId="foot-empty"
-                        for r in foot.recent key=r.station.id
-                          column margin-bottom=8
-                            if r.startsDay
-                              text dayHeading(r.at, epoch, time.utcOffset) font-size="1rem" font-weight=600 color="ink" padding="12px 0 8px"
-                            button appearance="none" display="flex" flex-direction="row" -exact-press-scale=0.96 press=play(r.station) testId=`recent-${r.station.id}` gap=12 align-items="center"
-                              padding="12px 16px" border-radius=18 background-color="panel"
-                              box-shadow="0 1px 0 rgba(27,65,84,.08)"
-                              column flex=1 min-width=0 gap=3 align-items="flex-start"
-                                text r.station.name color="ink" font-size="0.9375rem" font-weight=600 line-clamp=1
-                                if r.station.id == currentId and listStatus != ""
-                                  text listStatus font-size="0.8125rem" color="brandDeep" text-align="start" aria-live="polite" testId="recent-play-status"
-                                text r.station.tagline font-size="0.78125rem" color="muted" line-clamp=1
-                              if r.at > 0
-                                text formatTime(r.at, time.utcOffset, "short") font-size="0.75rem" color="muted"
+                      else
+                        list id="book-history-list" testId="feed-history" appearance="none" touch-action="pan-y" scrollbar-width="none" virtualized=true estimated-item-height=78 flex=1 min-height=0
+                          padding="0 20px calc(82px + var(--exact-safe-area-inset-bottom))" scroll=saveHistoryPosition
+                          if showCountries and foot.countryCount > 0
+                            row flex-wrap="wrap" gap=8 margin-bottom=12
+                              for c in foot.countries key=c.cc
+                                text `${c.flag} ${countrySummary(c)}` aria-label=countrySummary(c) testId=`place-${c.cc}`
+                                  padding="7px 12px" max-width="100%" border-radius=17 background-color="panel" font-size="0.875rem" line-height=1.4 color="ink"
+                          if foot.stationCount == 0 and not pending(foot)
+                            text t("foot-empty") font-size="0.9375rem" color="muted" text-align="center" padding="36px 12px" testId="foot-empty"
+                          for r in foot.recent key=r.station.id
+                            column margin-bottom=8
+                              if r.startsDay
+                                text dayHeading(r.at, epoch, time.utcOffset) font-size="1rem" font-weight=600 color="ink" padding="12px 0 8px"
+                              button appearance="none" display="flex" flex-direction="row" -exact-press-scale=0.98 press=play(r.station) testId=`recent-${r.station.id}`
+                                min-height=68 gap=8 align-items="center" padding="4px 12px" border-radius=16 background-color="panel"
+                                BookStationDetails(station=r.station, subtitle=r.station.country, history=true, status=(r.station.id == currentId ? listStatus : ""))
+                                if r.at > 0
+                                  text formatTime(r.at, time.utcOffset, "short") font-size="0.8125rem" color="muted" flex-shrink=0 testId=`recent-time-${r.station.id}`
 
                   if toastOn and nav.tab == t.name and not sheetOpen and (toastAct == "" or e.name == "radio")
                     row position="absolute" left=12 right=12 top="calc(var(--exact-safe-area-inset-top) + 110px)" justify-content="center" pointer-events="none" testId="toast" aria-live="polite"
@@ -882,6 +894,25 @@ component TabContent
       column navigationBar="none" navigationKey=routeId navigationScroll=`content-${routeId}` position="absolute" inset=0
         width="100%" background-color="paper" padding-top="var(--exact-safe-area-inset-top)"
         children
+
+component BookStationDetails
+  props
+    station: Station
+    subtitle: string
+    history: bool
+    status: string
+  view
+    row flex=1 min-width=0 min-height=52 gap=12 align-items="center" width="100%"
+      view width=44 height=44 flex-shrink=0 border-radius=14 background-color="chipBg" display="flex" align-items="center" justify-content="center"
+        testId=(history ? `recent-mark-${station.id}` : `station-mark-${station.id}`)
+        text station.flag font-size="min(-exact-title2, 27px)" line-height=1.25 color="chipText"
+      column flex=1 min-width=0 gap=3 align-items="flex-start"
+        text station.name font-size="1rem" font-weight=600 color="ink" width="100%" text-align="start" line-clamp=1 text-overflow="ellipsis" overflow="hidden"
+          testId=(history ? `recent-name-${station.id}` : `station-name-${station.id}`)
+        if subtitle != ""
+          text subtitle font-size="0.8125rem" color="muted" width="100%" text-align="start" line-clamp=1 text-overflow="ellipsis" overflow="hidden"
+        if status != ""
+          text status font-size="0.8125rem" color="brandDeep" text-align="start" aria-live="polite" testId=(history ? "recent-play-status" : "fav-play-status")
 
 component FavoriteHeart
   props

@@ -8,6 +8,7 @@ locale "zh-CN"
 test "the app opens on the radio tab in standby"
   clock settle
   expect state nav.tab == "radio"
+  expect state skyAnimation == "none"
   expect text "status-label" == "待机"
   expect text "now-title" == "世界在等你"
   expect layout "station-caption" height >= 59.5
@@ -54,6 +55,7 @@ test "applying the sheet saves prefs and starts tuning"
 test "the tuner starts scanning and returns to idle"
   tap "shuffle"
   expect state tuning == true
+  expect state skyAnimation == "none"
   expect state dialRev == 1
   expect tree has "shuffle-globe"
   expect disabled "fav-button"
@@ -529,3 +531,35 @@ test "a history link opens its list and both sections switch within that same pa
   tap "book-history"
   expect state cur.name == "history"
   expect tree has "feed-history"
+
+test "dragging a station row keeps the selected section and playback state" on web
+  answer source loadFavorites with [{"id":"tokyo","name":"Tokyo Radio","tagline":"日本 · jazz","stream":"https://example.org/tokyo","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":false,"lat":0,"lon":0}]
+  answer source footprint with {"countryCount":1,"stationCount":1,"countries":[],"recent":[{"station":{"id":"tokyo","name":"Tokyo Radio","tagline":"日本 · jazz","stream":"https://example.org/tokyo","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":false,"lat":0,"lon":0},"at":1700000000000,"startsDay":true}]}
+  tap "tab-library"
+  clock data
+  expect text "station-mark-tokyo" == "🇯🇵"
+  tap "station-tokyo" drag -110 3 over 240
+  expect tree has "unfav-tokyo"
+  expect state wantPlay == false
+  tap "book-history"
+  expect tree has "feed-history"
+  expect text "recent-mark-tokyo" == "🇯🇵"
+  expect tree has "recent-time-tokyo"
+  expect tree missing "unfav-tokyo"
+  tap "recent-tokyo" drag 110 3 over 240
+  expect tree has "feed-history"
+  expect state cur.name == "library"
+  expect state wantPlay == false
+
+test "empty book sections switch only when their tab is pressed" on web
+  tap "tab-library"
+  tap "empty-go-radio" drag -52 0 over 250
+  expect tree has "feed-favorites"
+  tap "book-history" drag 40 0 over 250
+  expect tree has "feed-favorites"
+  tap "book-history"
+  tap "foot-empty" drag 110 0 over 250
+  expect tree has "feed-history"
+  tap "book-favorites"
+  expect tree has "feed-favorites"
+  expect state cur.name == "library"

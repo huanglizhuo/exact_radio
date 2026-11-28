@@ -7,6 +7,7 @@
   "display": "standalone",
   "theme_color": "#F2F9FB",
   "audio_session": "playback",
+  "media_session": { "default_artwork": "assets/icon.png" },
   "hatches": { "radio-globe": ["android"] },
   "data": ["search", "still", "theme", "station", "country", "label", "lat", "lon"],
   "app": {
@@ -95,6 +96,12 @@
     {
       "src": "assets/icon-monochrome.png",
       "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "monochrome"
+    },
+    {
+      "src": "assets/notification-bars.png",
+      "sizes": "96x96",
       "type": "image/png",
       "purpose": "monochrome"
     }
