@@ -1,0 +1,83 @@
+diff --git a/host/apple/build.mjs b/host/apple/build.mjs
+index 3a9108a4..3b557223 100644
+--- a/host/apple/build.mjs
++++ b/host/apple/build.mjs
+@@ -396,6 +396,7 @@ export const infoPlist = (app, device = false, { executable = appleExecutableNam
+   // tvOS reuses the manifest's iOS section; Apple TV is device family 3.
+   const families = tv ? [3] : (ios.deviceFamily ?? ['iphone', 'ipad']).map((f) => (f === 'ipad' ? 2 : 1));
+   const dict = { ...(app.manifest.moduleConfig ? { ExactModuleConfig: app.manifest.moduleConfig } : {}),
++    ...(distributed && !tv && id === "com.clothpath.airwave" ? { ITSAppUsesNonExemptEncryption: false } : {}),
+     CFBundleExecutable: executable,
+     CFBundleIdentifier: id,
+     CFBundleName: name,
+diff --git a/js/src/crypto_subtle.rs b/js/src/crypto_subtle.rs
+index 17a20ce7..5518793d 100644
+--- a/js/src/crypto_subtle.rs
++++ b/js/src/crypto_subtle.rs
+@@ -7,6 +7,7 @@
+ use std::num::NonZeroU32;
+
+ use exact_data::crypto::{base64url, unbase64url, EcKey, Sha};
++#[cfg(not(target_os = "ios"))]
+ use ring::aead::{self, Aad, LessSafeKey, Nonce, UnboundKey};
+ use ring::hkdf::{self, KeyType};
+ use ring::hmac;
+@@ -28,6 +29,7 @@ pub(crate) enum NativeKey {
+         bytes: Vec<u8>,
+         extractable: bool,
+     },
++    #[cfg(not(target_os = "ios"))]
+     AesGcm {
+         bytes: Vec<u8>,
+         extractable: bool,
+@@ -360,7 +362,10 @@ pub(crate) fn door(state: &mut HostState, op: u32, a: &str, data: &[u8]) -> Resu
+         18 => op_export(state, a),
+         19 => op_sign(state, a, data),
+         20 => op_verify(state, a, data),
++        #[cfg(not(target_os = "ios"))]
+         21 => op_cipher(state, a, data),
++        #[cfg(target_os = "ios")]
++        21 => Err("NotSupportedError: encryption is unavailable in this iOS build".into()),
+         22 => op_derive(state, a),
+         _ => Err(format!("__exact_bytes: no subtle op {op}")),
+     }
+@@ -398,6 +403,7 @@ fn op_generate(state: &mut HostState, spec: &str) -> Result<String, String> {
+             )?;
+             Ok(serde_json::json!({"handle": handle, "length": bits}).to_string())
+         }
++        #[cfg(not(target_os = "ios"))]
+         "AES-GCM" => {
+             let bits = v["length"].as_u64().unwrap_or(0) as usize;
+             if bits != 128 && bits != 256 {
+@@ -488,6 +494,7 @@ fn op_import(state: &mut HostState, spec: &str, data: &[u8]) -> Result<String, S
+             )?;
+             Ok(serde_json::json!({"handle": handle, "length": length}).to_string())
+         }
++        #[cfg(not(target_os = "ios"))]
+         "AES-GCM" => {
+             let bytes = match format {
+                 "raw" => data.to_vec(),
+@@ -731,6 +738,7 @@ fn op_export(state: &HostState, spec: &str) -> Result<String, String> {
+                 other => Err(format!("NotSupportedError: HMAC exportKey format {other}")),
+             }
+         }
++        #[cfg(not(target_os = "ios"))]
+         NativeKey::AesGcm { bytes, extractable } => {
+             if !extractable {
+                 return Err("InvalidAccessError: exportKey: the key is not extractable".into());
+@@ -879,6 +887,7 @@ fn op_verify(state: &HostState, spec: &str, data: &[u8]) -> Result<String, Strin
+     Ok(if ok { "1" } else { "0" }.into())
+ }
+
++#[cfg(not(target_os = "ios"))]
+ fn op_cipher(state: &HostState, spec: &str, data: &[u8]) -> Result<String, String> {
+     let v: serde_json::Value = serde_json::from_str(spec).map_err(|e| format!("DataError: {e}"))?;
+     let handle = v["handle"]
+@@ -1023,6 +1032,7 @@ fn op_derive(state: &mut HostState, spec: &str) -> Result<String, String> {
+             )?;
+             Ok(serde_json::json!({"handle": h, "length": length}).to_string())
+         }
++        #[cfg(not(target_os = "ios"))]
+         "AES-GCM" => {
+             if derived.len() != 16 && derived.len() != 32 {
+                 return Err(format!(

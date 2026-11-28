@@ -14,6 +14,10 @@
 
 每次上传使用新构建号。提交时复用测试过的构建号。iOS 的对应版本草稿、商品信息与必填声明需已在控制台就绪，Android 应用需先完成控制台建档和首次上传。Google Play 的审核及管理式发布设置会影响用户实际可见的时间。Android 正式轨道已有草稿或分阶段发布时，请先在控制台处理。
 
+### iOS 加密声明与验包
+
+`scripts/store-build.sh ios` 使用项目锁定的 Exact 提交，在独立的 SDK 副本中裁掉 iOS 的 AES-GCM 并生成发行声明。打包后会校验 IPA 签名，对照每个 Mach-O 的 UUID 检查调试符号，并确认 Info.plist 中的 `ITSAppUsesNonExemptEncryption` 为 false。升级 SDK 或增加加密功能时，应同时复核补丁、符号检查和声明。用同一 SDK 在模拟器复测时，可从 `airwave/` 执行 `export EXACT="$(python3 ../scripts/ios-sdk.py)"`，再运行 `bun exact.mjs ios --release --sim <UDID>`。
+
 ## 签名和账号
 
 当前 Mac 使用登录钥匙串中的 Apple Distribution 身份与已授权的 `asc` 登录。发行描述文件、身份指纹、Android 上传密钥和对应口令在运行用户的 `~/Library/Application Support/clothpath/airwave-release/`，目录仅账户本人可访问。迁移 runner 或轮换证书时需要重新配置该目录。请将 Android 上传密钥及其口令备份至开发者自己的加密存储。

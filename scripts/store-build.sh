@@ -9,11 +9,14 @@ export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:
 credentials="$HOME/Library/Application Support/clothpath/airwave-release"
 case "${1:-}" in
   ios)
+    EXACT=$(python3 ../scripts/ios-sdk.py)
+    export EXACT
     export EXACT_PROFILE="$credentials/appstore.mobileprovision"
     EXACT_IDENTITY=$(cat "$credentials/ios-identity")
     export EXACT_IDENTITY
     mkdir -p target/store
     bun exact.mjs ios --device --archive "$PWD/target/store/RoamRadio.ipa"
+    python3 ../scripts/verify-ios-encryption.py "$PWD/target/store/RoamRadio.ipa"
     ;;
   android)
     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
