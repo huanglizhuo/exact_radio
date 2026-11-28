@@ -1,18 +1,25 @@
-# Airwave — 用 Exact + radio-browser 做的四端网络电台
+# 漫游电台 · Airwave
 
-一份 Contract 同时出 **Web / iOS / macOS / Android**，数据来自 [radio-browser.info](https://www.radio-browser.info/)（5.2 万个公开电台）。只播 https 流。
+点「随便听听」，地球会在搜台时旋转，停稳后标出电台所在的国家。也可以先选地区或风格，再从那里开始听。[打开在线版](https://airwave-76y.pages.dev/)
 
-## 早期界面截图（iOS）
+## 应用截图
+
+以下截图来自 iPhone 17 模拟器。收听页和收藏页使用浅色外观，足迹页使用深色外观。
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/ios-home.png" width="240" alt="发现：正在流行、按类型、按国家"><br><sub>发现 · 正在流行 / 分类</sub></td>
-    <td align="center"><img src="docs/images/ios-world.jpg" width="240" alt="世界：MapKit/OSM 地图上按热度撒电台图钉，停下播最近"><br><sub>世界 · 拖动地球，松手播最近</sub></td>
-    <td align="center"><img src="docs/images/ios-player.png" width="240" alt="正在播放：大封面、LIVE、音量"><br><sub>正在播放 · sheet</sub></td>
+    <th scope="col">收听</th>
+    <th scope="col">电台簿 · 收藏</th>
+    <th scope="col">电台簿 · 足迹</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/ios-radio.webp" width="240" alt="地球标出德国，正在播放 hr1 Osthessen，下方可收藏、换台或暂停"></td>
+    <td><img src="docs/images/ios-favorites.webp" width="240" alt="收藏列表展示电台的国旗、名称和风格，右侧红心可取消收藏"></td>
+    <td><img src="docs/images/ios-history.webp" width="240" alt="深色外观下的足迹按今天和昨天分组，显示各电台的收听时间"></td>
   </tr>
 </table>
 
-在线版：**https://airwave-76y.pages.dev**（Web / iOS / macOS 同一份 Contract）
+电台簿默认打开收藏。点「足迹」可按日期回看听过的电台，点右上角的国家和地区数量可展开统计。两个列表都可以点选电台重新收听。
 
 ## 目录
 
@@ -26,28 +33,24 @@
 | [docs/05-ui-redesign.md](docs/05-ui-redesign.md) | **UI/UX 重构**：同类 app 调研（Sonos / TuneIn / iHeartRadio / Radio Garden / iOS 26 Liquid Glass）、新信息架构、首页与播放面板规格、设计令牌、与第一版的对照 |
 | [docs/06-hig-review.md](docs/06-hig-review.md) | **Liquid Glass / HIG 复核**：按 apple-design-skill 的五镜流程逐条对照，列出已修（浮动玻璃栏、regular 材质的迷你条、44×44 触控目标）与待办（面板改 sheet、辅助功能设置复核、macOS 快捷键） |
 
-原始调研材料（下载的 Exact 文档、样本数据）在 `.research/`；Exact SDK 在 `.extern/exact`；工具链在 `.tools/`（`source .tools/env.sh` 后用 `bun`）。
+早期方案和实施记录保留在 `docs/`。
 
 ## 跑起来
 
+先安装 Bun，并把 Exact SDK 放在项目根目录的 `.extern/exact/`，或用环境变量 `EXACT` 指向已有的 SDK 检出目录。
+
 ```sh
-source .tools/env.sh
 cd airwave
 bun exact.mjs web          # 浏览器开发循环
 bun exact.mjs test web     # 交互测试
-bun test tests/            # 换台缓存和旧版足迹数据回归测试
+bun test tests/            # 电台数据与地球动画回归测试
 bun exact.mjs mac --run    # macOS 原生
 bun exact.mjs ios --run    # iOS 模拟器
+bun exact.mjs android --run # Android 设备或模拟器
 ```
 
-## 现在到哪一步
+## 平台与播放
 
-四端都能跑：Web（`bun exact.mjs web-build --out dist`，已部署到 Cloudflare Pages）、macOS（`Airwave.app`）、iOS 模拟器、Android。当前 UI 是复古收音机：两个主入口（**收听 / 电台簿**），主按钮按地区与类型随机选台，调频和落台时显示旋转地球；电台簿默认显示收藏，足迹按日期展示已成功播放的电台，并可展开国家与地区统计。已实现：播放失败先用备用 `url` 重试、再自动连跳 2 台，`.m3u8/.m3u/.pls` 过滤与分类错误提示，系统 Media Session（锁屏与控制中心）、筛选条件记忆、收藏与最近收听（`app:/data` JSON）、减少动态效果适配及 1024px 应用图标。
+Web、iOS、macOS 和 Android 共用一份 Exact Contract。电台目录来自 Radio Browser，应用选取 HTTPS 音频流，过滤 HLS 和播放列表文件。收藏、足迹和筛选条件保存在本地。[Radio Browser](https://www.radio-browser.info/)
 
-未做（P2 之后）：HLS 流的自研播放（现在只做过滤与提示）、播放列表文件（`.m3u`/`.pls`）的解析、商店截图素材、iOS 真机签名（`DEVELOPMENT_TEAM`）与 Mac 公证（`bun exact.mjs release`）。
-
-## 三句话结论
-
-1. **功能可行**：Exact 的 `audio` 元素 + Media Session + iOS `audio_session: playback` 覆盖了"长音频流 + 后台 + 锁屏 + 媒体键"，这正是电台 App 的全部核心。
-2. **后端可省**：radio-browser 的 CORS 全开，浏览器与原生都能直连；热门榜 3000 条只有 3.4 MB，可以随包做种子数据。
-3. **风险在平台差异与框架成熟度**：只播 https 后约 64.7% 的台可用（http 台不展示），HLS 台在 Web 上播不了；Exact 是 pre-1.0 且无三方 SDK 生态，所以先做 P0 技术验证再铺功能。
+iOS 和 Android 支持后台播放，也可以从系统播放卡暂停或恢复当前电台。Web 版由 GitHub Actions 构建并发布到 Cloudflare Pages。
