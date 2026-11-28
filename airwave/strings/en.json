@@ -3,6 +3,8 @@
   "app-name": "Roam Radio",
   "sep": ", ",
   "status-tuning": "Tuning…",
+  "station-searching": "Finding a station",
+  "station-connecting": "Connecting to station",
   "status-empty-title": "The world is waiting",
   "shuffle": "Shuffle",
   "shuffle-busy": "TUNING",

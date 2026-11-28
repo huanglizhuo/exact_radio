@@ -1,4 +1,5 @@
 import type { Ctx2D, Frame, SurfaceMap } from './app.contract.d.ts';
+import { capitalCoordinates } from './data/capital-coordinates';
 import { countryViews, landRings } from './data/shuffle-map';
 
 const rad = Math.PI / 180;
@@ -50,7 +51,8 @@ export function drawShuffleGlobe(
   const { width, height } = frame;
   const time = surfaceTime >= 0 ? surfaceTime : frame.time;
   const mounted = frame.cause === 'mount';
-  const destination = precise ? [stationLat, stationLon] : countryViews[cc];
+  const marker = precise ? [stationLat, stationLon] : capitalCoordinates[cc];
+  const destination = marker ?? countryViews[cc];
   const cx = width / 2, cy = height / 2, r = Math.min(cx, cy) - 9;
   if (r <= 0) return false;
   if (previousStation !== stationId || wasSearching !== searching) exploring = false;
@@ -156,8 +158,8 @@ export function drawShuffleGlobe(
   disc(r);
   if (!searching && stationId) {
     let px = cx, py = cy, visible = true;
-    if (destination) {
-      project(sphere(destination[1], destination[0]), gridPoint);
+    if (marker) {
+      project(sphere(marker[1], marker[0]), gridPoint);
       visible = gridPoint[2] > 0;
       px += gridPoint[0] * r;
       py += gridPoint[1] * r;
@@ -173,12 +175,12 @@ export function drawShuffleGlobe(
     }
     // Only pin coordinates supplied by the station. A country-only listing
     // gets a region badge at its representative point, never fake coordinates.
-    const label = country || cc;
+    const label = country || (marker ? cc : '');
     if (visible && label) {
       ctx.font = 'bold 13px sans-serif';
       const badgeWidth = Math.min(width - 4, ctx.measureText(label).width + 18);
-      const x = Math.max(2, Math.min(width - badgeWidth - 2, destination ? px + 8 : cx - badgeWidth / 2));
-      const y = Math.max(2, Math.min(height - 24, destination ? py - 24 : cy + r - 22));
+      const x = Math.max(2, Math.min(width - badgeWidth - 2, marker ? px + 8 : cx - badgeWidth / 2));
+      const y = Math.max(2, Math.min(height - 24, marker ? py - 24 : cy + r - 22));
       ctx.beginPath();
       ctx.roundRect(x, y, badgeWidth, 22, 11);
       ctx.fillStyle = '#193e56';

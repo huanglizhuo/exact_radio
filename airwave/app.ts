@@ -276,7 +276,7 @@ function toCandidates(rows: unknown[]): Candidate[] {
     seen.add(id);
     pool.push({
       id, stream, fallback, name: asString(row.name), favicon: asString(row.favicon),
-      countryCode: asString(row.countrycode).toUpperCase().slice(0, 2), country: asString(row.country),
+      countryCode: asString(row.countrycode).trim().toUpperCase().slice(0, 2), country: asString(row.country),
       tagText: asString(row.tags), lat: row.geo_lat, lon: row.geo_long,
     });
   }
@@ -329,7 +329,7 @@ function isStoredStation(value: unknown): value is Record<string, unknown> & Pic
 // Old saves may predate a field; everything is repaired on read.
 function repairStation(v: unknown, zh?: boolean): Station | null {
   if (!isStoredStation(v)) return null;
-  const countryCode = asString(v.countryCode).toUpperCase().slice(0, 2);
+  const countryCode = asString(v.countryCode).trim().toUpperCase().slice(0, 2);
   const country = asString(v.country);
   const countryEn = asString(v.countryEn);
   const tags = Array.isArray(v.tags) ? cleanTags(v.tags) : [];

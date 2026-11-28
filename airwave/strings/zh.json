@@ -3,6 +3,8 @@
   "app-name": "漫游电台",
   "sep": "、",
   "status-tuning": "调频中…",
+  "station-searching": "正在寻找电台",
+  "station-connecting": "正在连接电台",
   "status-empty-title": "世界在等你",
   "shuffle": "随便听听",
   "shuffle-busy": "调频中",

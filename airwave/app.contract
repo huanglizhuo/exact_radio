@@ -172,19 +172,29 @@ component App
   derive cur = top(nav)
   derive currentId = match current { case some(s) => s.id, case none => "" }
   derive hasCurrent = currentId != ""
-  derive curName = match current { case some(s) => s.name, case none => "" }
-  derive stationCountry = match current { case some(s) => s.country, case none => "" }
-  derive stationFlag = match current { case some(s) => s.flag, case none => "" }
-  derive hasCoordinates = match current { case some(s) => s.hasCoordinates, case none => false }
+  // Show saved metadata as soon as history arrives, before its station becomes current.
+  derive canRestore = not restored and not hasCurrent and not tuning and (needsBookRows ? not pending(foot) and foot.recent.length > 0 : lastPlayed.length > 0)
+  derive restoringFace = canRestore and dialRev == 0
+  derive faceStation = match current { case some(s) => some(s), case none => (restoringFace ? resumeStation : none) }
+  derive showFaceInfo = showStation or restoringFace
+  derive curName = match faceStation { case some(s) => s.name, case none => "" }
+  derive stationCountry = match faceStation { case some(s) => s.country, case none => "" }
+  derive stationFlag = match faceStation { case some(s) => s.flag, case none => "" }
+  derive hasCoordinates = match faceStation { case some(s) => s.hasCoordinates, case none => false }
   derive coordinates = `${(curLat < 0 ? -curLat : curLat).toFixed(2)}°${curLat < 0 ? "S" : "N"} · ${(curLon < 0 ? -curLon : curLon).toFixed(2)}°${curLon < 0 ? "W" : "E"}`
-  derive curDialPosition = match current { case some(s) => s.dialPosition, case none => 0 }
-  derive curLon = match current { case some(s) => s.lon, case none => 0 }
+  derive curDialPosition = match faceStation { case some(s) => s.dialPosition, case none => 0 }
+  derive curLon = match faceStation { case some(s) => s.lon, case none => 0 }
+  derive curTagline = match current { case some(s) => s.tagline, case none => "" }
+  derive curArtwork = match current { case some(s) => s.favicon, case none => "" }
   derive curStream = match current { case some(s) => (triedFallback and s.fallback != "" ? s.fallback : s.stream), case none => "" }
   derive playing = wantPlay and status == "playing"
   derive busy = tuning
   derive buffering = wantPlay and status == "loading" and not busy
   derive showStation = hasCurrent and confirmedId == currentId and not tuning and not autoPending
-  derive liveDial = hasCurrent or dialRev > 0
+  derive faceId = match faceStation { case some(s) => s.id, case none => "" }
+  derive liveGlobe = hasCurrent or restoringFace or dialRev > 0
+  derive hasTuned = dialRev > 0 or namedPlayback
+  derive needleLeft = `calc(${(curDialPosition * 100).toFixed(3)}% - ${(curDialPosition * 3).toFixed(3)}px)`
   derive scanning = tuning or autoPending or (not showStation and wantPlay and (status == "loading" or status == "reconnecting"))
   // The Android painted surface needs a changing input to present consecutive
   // canvas frames. Drive both instruments together, only while they are moving.
@@ -195,8 +205,8 @@ component App
   task dialFrames when androidDial and page.visibilityState != "hidden" and nav.tab == "radio" and (scanning or dialTime < settleUntil)
     every(40, advanceDial)
   derive shuffleLocked = scanning or buffering or (wantPlay and status == "reconnecting")
-  derive favoriteDisabled = shuffleLocked or (hasCurrent and (not showStation or favoritesPending))
-  derive stationTags = match current { case some(s) => s.tags, case none => [] }
+  derive favoriteDisabled = scanning or (hasCurrent and (not showStation or favoritesPending))
+  derive stationTags = match faceStation { case some(s) => s.tags, case none => [] }
   // With two main tabs, the book has been visited after the first tab change.
   derive needsBookRows = nav.tab == "library" or switchedTabs
   derive favoritesPending = needsBookRows ? pending(favs) : pending(savedIds)
@@ -218,8 +228,8 @@ component App
     : not wantPlay
     ? t("status-paused")
     : t("status-on-air"))
-  derive curLat = match current { case some(s) => s.lat, case none => 0 }
-  derive curCountryCode = match current { case some(s) => s.countryCode, case none => "" }
+  derive curLat = match faceStation { case some(s) => s.lat, case none => 0 }
+  derive curCountryCode = match faceStation { case some(s) => s.countryCode, case none => "" }
   derive filterLabel = ((regions.length == 0 ? t("filter-world") : regions.map((r) => regionName(r)).join(t("sep")))
     + (genre == "all" ? "" : ` · ${genreName(genre)}`))
   // Focus stops inside the filter sheet, in DOM order, for the Tab cycle.
@@ -246,7 +256,7 @@ component App
 
   resource favs = loadFavorites(isZh) when needsBookRows as shape Station[] else empty()
   resource savedIds = loadFavoriteIds() when hasCurrent and not needsBookRows as shape string[] else empty()
-  resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty()
+  resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty() transient
   resource prefs = loadPrefs() as shape Prefs else empty()
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
   resource picked = shuffleStation(dialRev, regions, genre, sweepExclude, isZh) when tuning as shape DialPick[] else empty()
@@ -269,7 +279,7 @@ component App
     after(12000, streamTimeout)
   task mediaPause when hostPausePending key=mediaRev
     after(50, pausePlayback)
-  task restore when not restored and not hasCurrent and not tuning and (lastPlayed.length > 0 or foot.recent.length > 0)
+  task restore when canRestore
     after(1, restoreLast)
   task skipOn when autoPending and wantPlay
     after(900, autoSkip)
@@ -439,6 +449,8 @@ component App
     else if not hasCurrent
       tune()
     else
+      if mediaRev == 0
+        mediaRev = 1
       wantPlay = true
       status = "loading"
 
@@ -651,16 +663,14 @@ component App
       display="flex" flex-direction="column" color="ink"
       navigationKey=`${cur.id}` navigate=follow keycapture=sheetKeys
 
-      match current
-        case some(s)
-          for attempt in [mediaRev] key=attempt
-            audio id="player" testId="player" src=curStream paused=(not wantPlay)
-              metadata=MediaMetadata(title=(showStation ? s.name : localeName), artist=(showStation ? s.tagline : ""), album=localeName, artwork=(showStation ? s.favicon : ""))
-              play=hostPlay(attempt) playing=started(attempt) pause=hostPaused(attempt) ended=streamEnded(attempt) waiting=bufferNow(attempt)
-              nexttrack=nextTrack
-              error=playbackFailed(attempt)
-        case none
-          view width=0 height=0
+      // A restored station stays paused until the listener requests playback.
+      if hasCurrent and mediaRev > 0
+        for attempt in [mediaRev] key=attempt
+          audio id="player" testId="player" src=curStream paused=(not wantPlay)
+            metadata=MediaMetadata(title=(showStation ? curName : localeName), artist=(showStation ? curTagline : ""), album=localeName, artwork=(showStation ? curArtwork : ""))
+            play=hostPlay(attempt) playing=started(attempt) pause=hostPaused(attempt) ended=streamEnded(attempt) waiting=bufferNow(attempt)
+            nexttrack=nextTrack
+            error=playbackFailed(attempt)
 
       column flex=1 min-height=0 min-width=0 testId="app-content"
         view flex=1 min-height=0 min-width=0 position="relative" display="flex" testId="panels" inert=sheetOpen
@@ -683,8 +693,8 @@ component App
 
                       column width="100%" flex=1 min-height=0 align-items="center" justify-content="center" background-image=skyLight
                         view position="relative" width="100%" height="100%" max-height=266 touch-action="none" pan=turnGlobe testId="shuffle-globe" aria-label=t("globe-aria")
-                          if liveDial or globeTouched
-                            canvas surface=shuffleGlobe(scanning, (showStation ? currentId : ""), curLat, curLon, (showStation and hasCoordinates), (showStation ? curCountryCode : ""), (showStation ? stationCountry : ""), still, surfaceTime, globeDragX, globeDragY) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                          if liveGlobe or globeTouched
+                            canvas surface=shuffleGlobe(scanning, (showFaceInfo ? faceId : ""), curLat, curLon, (showFaceInfo and hasCoordinates), (showFaceInfo ? curCountryCode : ""), (showFaceInfo ? stationCountry : ""), (still or not hasTuned), surfaceTime, globeDragX, globeDragY) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
                           else
                             image "assets/standby-globe.webp" pointer-events="none" position="absolute" inset=0 width="100%" height="100%" object-fit="contain" aria-hidden=true
 
@@ -701,18 +711,18 @@ component App
                                 view width=7 height=7 border-radius=4 background-color=lampColor testId="lamp"
                               text statusLabel font-size="min(-exact-caption1, 12px)" color="muted" font-weight=600 testId="status-label" aria-live="polite"
                             column height="3.75rem" flex-shrink=0 padding=0 testId="station-caption"
-                              if showStation or (not hasCurrent and not scanning)
-                                text (showStation ? curName : t("status-empty-title")) height="100%" width="100%" font-size="1.625rem" font-weight=600 line-height=1.15 color="ink"
+                              if showFaceInfo or (not hasCurrent and not scanning)
+                                text (showFaceInfo ? curName : t("status-empty-title")) height="100%" width="100%" font-size="1.625rem" font-weight=600 line-height=1.15 color="ink"
                                   line-clamp=2 overflow="hidden" overflow-wrap="break-word" hyphens="none" text-overflow="ellipsis" testId="now-title"
 
                             row min-height=21 flex-wrap="wrap" align-items="center" justify-content="space-between" gap=6
-                              if showStation
+                              if showFaceInfo
                                 if stationCountry != ""
                                   text `${stationFlag} ${stationCountry}` font-size="min(-exact-subheadline, 15px)" font-weight=600 color="ink" testId="station-country"
                                 if hasCoordinates
                                   text coordinates font-size="min(-exact-caption1, 12px)" font-variant-numeric="tabular-nums" color="muted" testId="station-coordinates"
                             column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 testId="tag-space"
-                              if showStation
+                              if showFaceInfo and stationTags.length > 0
                                 StationTags(tags=stationTags)
 
                             column height=37 flex-shrink=0 position="relative" aria-hidden=true
@@ -721,17 +731,17 @@ component App
                                 path d="M0 43v-26 M40 43v-26 M80 43v-26 M120 43v-26 M160 43v-26 M200 43v-26 M240 43v-26 M280 43v-26 M320 43v-26 M360 43v-26 M400 43v-26" stroke="tickInk" stroke-width=1.5 vector-effect="non-scaling-stroke"
                                 path d="M20 43v-17 M60 43v-17 M100 43v-17 M140 43v-17 M180 43v-17 M220 43v-17 M260 43v-17 M300 43v-17 M340 43v-17 M380 43v-17" stroke="tickInk" stroke-width=1.5 stroke-opacity=0.55 vector-effect="non-scaling-stroke"
                                 path d="M10 43v-10 M30 43v-10 M50 43v-10 M70 43v-10 M90 43v-10 M110 43v-10 M130 43v-10 M150 43v-10 M170 43v-10 M190 43v-10 M210 43v-10 M230 43v-10 M250 43v-10 M270 43v-10 M290 43v-10 M310 43v-10 M330 43v-10 M350 43v-10 M370 43v-10 M390 43v-10 M410 43v-10" stroke="tickInk" stroke-width=1.5 stroke-opacity=0.55 vector-effect="non-scaling-stroke"
-                              if liveDial
+                              if hasTuned
                                 canvas surface=tunerNeedle(scanning, curDialPosition, still, surfaceTime) position="absolute" top=0 left=0 width="100%" height=37 pointer-events="none" testId="needle"
                               else
-                                view position="absolute" top=4 bottom=4 left=0 width=4.5 background-color="transparent" testId="needle"
+                                view position="absolute" top=4 bottom=4 left=needleLeft width=4.5 background-color="transparent" testId="needle"
                                   view width=3 height="100%" background-color="brand"
 
                             row align-items="center" justify-content="space-between" gap=12
-                              button -exact-press-scale=0.96 press=toggleFav disabled=favoriteDisabled testId="fav-button" opacity=(shuffleLocked ? 0.85 : 1) appearance="none" padding=0 background-color="transparent" aria-label=t("fav-aria") aria-pressed=isFav
+                              button -exact-press-scale=0.96 press=toggleFav disabled=favoriteDisabled testId="fav-button" opacity=(scanning ? 0.85 : 1) appearance="none" padding=0 background-color="transparent" aria-label=t("fav-aria") aria-pressed=isFav
                                 view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
                                   background-color="chipBg"
-                                  if shuffleLocked
+                                  if scanning
                                     TuningIndicator(still=still, identifier="fav-busy")
                                   else if isFav
                                     text "♥" font-size="min(-exact-title2, 24px)" line-height=1.2 color="brandDeep"
@@ -743,12 +753,12 @@ component App
                                 column height=54 border-radius=27 align-items="center" justify-content="center"
                                   background-color=(shuffleLocked ? "chipBg" : "brand")
                                   text (buffering ? t("status-buffering") : shuffleLocked ? t("shuffle-busy") : t("shuffle")) font-size="min(-exact-title3, 20px)" font-weight=700 color=(shuffleLocked ? "muted" : "brandInk")
-                              button -exact-press-scale=0.96 press=togglePlay disabled=shuffleLocked testId="play-toggle" appearance="none" padding=0 background-color="transparent"
-                                aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(shuffleLocked ? 0.85 : 1)
+                              button -exact-press-scale=0.96 press=togglePlay disabled=scanning testId="play-toggle" appearance="none" padding=0 background-color="transparent"
+                                aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(scanning ? 0.85 : 1)
                                 view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
                                   background-color="chipBg"
                                   transition=(still ? "none" : "background-color 180ms ease")
-                                  if shuffleLocked
+                                  if scanning
                                     TuningIndicator(still=still, identifier="play-busy")
                                   else if wantPlay
                                     row gap=5 animation=(still ? "none" : "iconIn 180ms ease both")
@@ -934,7 +944,10 @@ component StationTags
     tags: string[]
   state available = 0
   state widths: number[] = []
-  resource visible = fitTags(tags, widths, available) when available > 0 as shape string[] else empty()
+  derive measured = available > 0 and widths.length == tags.length and not widths.includes(0)
+  derive allFit = measured and sum(widths) + 6 * (tags.length - 1) <= available
+  resource fitting = fitTags(tags, widths, available) when widths.length > 0 and available > 0 and not allFit as shape string[] else empty()
+  derive visible = allFit ? tags : fitting
   action fit(w: number, h: number)
     available = w
     widths = tags.map(tag => frame(`probe-${tag}`).width)
