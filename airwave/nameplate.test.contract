@@ -3,11 +3,13 @@ test "resuming a short title with no metadata keeps both keys and the station na
   clock data
   clock +100
   expect text "now-title" == "Solo"
+  expect tree missing "player"
   expect tree missing "chips"
   expect tree missing "station-country"
   expect layout "fav-button" height == 56
   expect layout "play-toggle" height == 56
   tap "play-toggle"
+  expect tree has "player"
   expect state buffering == true
   expect state favoriteDisabled == false
   expect state scanning == false
@@ -17,3 +19,4 @@ test "resuming a short title with no metadata keeps both keys and the station na
   expect layout "play-toggle" height == 56
   tap "play-toggle"
   expect state status == "paused"
+  expect tree has "player"

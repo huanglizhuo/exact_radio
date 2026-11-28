@@ -151,8 +151,9 @@ component App
   derive cur = top(nav)
   derive currentId = match current { case some(s) => s.id, case none => "" }
   derive hasCurrent = currentId != ""
-  // Render saved metadata in the history response's frame. The restore task attaches the paused player.
-  derive restoringFace = not restored and not hasCurrent and not tuning and dialRev == 0 and (lastPlayed.length > 0 or foot.recent.length > 0)
+  // Show saved metadata as soon as history arrives, before its station becomes current.
+  derive canRestore = not restored and not hasCurrent and not tuning and (needsBookRows ? not pending(foot) and foot.recent.length > 0 : lastPlayed.length > 0)
+  derive restoringFace = canRestore and dialRev == 0
   derive faceStation = match current { case some(s) => some(s), case none => (restoringFace ? resumeStation : none) }
   derive showFaceInfo = showStation or restoringFace
   derive curName = match faceStation { case some(s) => s.name, case none => "" }
@@ -171,7 +172,7 @@ component App
   derive showStation = hasCurrent and confirmedId == currentId and not tuning and not autoPending
   derive faceId = match faceStation { case some(s) => s.id, case none => "" }
   derive liveGlobe = hasCurrent or restoringFace or dialRev > 0
-  derive animatedNeedle = dialRev > 0 or namedPlayback
+  derive hasTuned = dialRev > 0 or namedPlayback
   derive needleLeft = `calc(${(curDialPosition * 100).toFixed(3)}% - ${(curDialPosition * 3).toFixed(3)}px)`
   derive scanning = tuning or autoPending or (not showStation and wantPlay and (status == "loading" or status == "reconnecting"))
   derive favoriteDisabled = scanning or (hasCurrent and (not showStation or favoritesPending))
@@ -226,7 +227,8 @@ component App
 
   resource favs = loadFavorites(isZh) when needsBookRows as shape Station[] else empty()
   resource savedIds = loadFavoriteIds() when hasCurrent and not needsBookRows as shape string[] else empty()
-  resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty()
+  // The recent-history file is authoritative, including after a previous session switched stations.
+  resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty() transient
   resource prefs = loadPrefs() as shape Prefs else empty()
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
   resource picked = shuffleStation(dialRev, regions, genre, sweepExclude, isZh) when tuning as shape DialPick[] else empty()
@@ -249,7 +251,7 @@ component App
     after(12000, streamTimeout)
   task mediaPause when hostPausePending key=mediaRev
     after(50, pausePlayback)
-  task restore when not restored and not hasCurrent and not tuning and (lastPlayed.length > 0 or foot.recent.length > 0)
+  task restore when canRestore
     after(1, restoreLast)
   task skipOn when autoPending and wantPlay
     after(900, autoSkip)
@@ -416,6 +418,8 @@ component App
     else if not hasCurrent
       tune()
     else
+      if mediaRev == 0
+        mediaRev = 1
       wantPlay = true
       status = "loading"
 
@@ -621,7 +625,8 @@ component App
       display="flex" flex-direction="column"
       navigationKey=`${cur.id}` navigate=follow keycapture=sheetKeys
 
-      if hasCurrent
+      // A restored station stays paused until the listener requests playback.
+      if hasCurrent and mediaRev > 0
         for attempt in [mediaRev] key=attempt
           audio id="player" testId="player" src=curStream paused=(not wantPlay)
             metadata=MediaMetadata(title=(showStation ? curName : localeName), artist=(showStation ? curTagline : ""), album=localeName, artwork=(showStation ? curArtwork : ""))
@@ -653,7 +658,7 @@ component App
                             text "▼" font-size="min(-exact-caption2, 10px)"
 
                         column flex-grow=1 flex-shrink=0 gap=16 padding=16 border-radius=28 background-color="card"
-                          box-shadow="inset 0 1px 0 rgba(255,255,255,.08),0 12px 26px rgba(58,41,30,.25)"
+                          box-shadow="0 3px 0 rgba(58,41,30,.18)"
                           testId="radio-face"
                           column flex-grow=1 gap=4 padding=12 border-radius=15 background-color="receiverGlass"
                             row align-items="center" gap=7
@@ -661,7 +666,7 @@ component App
                               text statusLabel font-size="min(-exact-caption1, 12px)" color="creamText" testId="status-label" aria-live="polite"
                             view position="relative" width="100%" flex-grow=1 height=174 min-height=150 pointer-events="none" aria-hidden=true testId="shuffle-globe"
                               if liveGlobe
-                                canvas surface=shuffleGlobe(scanning, (showFaceInfo ? faceId : ""), curLat, curLon, (showFaceInfo and hasCoordinates), (showFaceInfo ? curCountryCode : ""), (still or restoringFace)) position="absolute" inset=0 width="100%" height="100%"
+                                canvas surface=shuffleGlobe(scanning, (showFaceInfo ? faceId : ""), curLat, curLon, (showFaceInfo and hasCoordinates), (showFaceInfo ? curCountryCode : ""), (still or not hasTuned)) position="absolute" inset=0 width="100%" height="100%"
                               else
                                 StandbyGlobe()
                           column height=45 border-radius=8 background-color="dialFace" position="relative" aria-hidden=true
@@ -670,7 +675,7 @@ component App
                               path d="M0 43v-26 M40 43v-26 M80 43v-26 M120 43v-26 M160 43v-26 M200 43v-26 M240 43v-26 M280 43v-26 M320 43v-26 M360 43v-26 M400 43v-26" stroke="tickInk" stroke-width=1.5 vector-effect="non-scaling-stroke"
                               path d="M20 43v-17 M60 43v-17 M100 43v-17 M140 43v-17 M180 43v-17 M220 43v-17 M260 43v-17 M300 43v-17 M340 43v-17 M380 43v-17" stroke="tickInk" stroke-width=1.5 stroke-opacity=0.55 vector-effect="non-scaling-stroke"
                               path d="M10 43v-10 M30 43v-10 M50 43v-10 M70 43v-10 M90 43v-10 M110 43v-10 M130 43v-10 M150 43v-10 M170 43v-10 M190 43v-10 M210 43v-10 M230 43v-10 M250 43v-10 M270 43v-10 M290 43v-10 M310 43v-10 M330 43v-10 M350 43v-10 M370 43v-10 M390 43v-10 M410 43v-10" stroke="tickInk" stroke-width=1.5 stroke-opacity=0.55 vector-effect="non-scaling-stroke"
-                            if animatedNeedle
+                            if hasTuned
                               canvas surface=tunerNeedle(scanning, curDialPosition, still) position="absolute" top=0 left=0 width="100%" height=45 pointer-events="none" testId="needle"
                             else
                               view position="absolute" top=4 bottom=4 left=needleLeft width=3 background-color="brand" testId="needle"
@@ -700,7 +705,7 @@ component App
                               DialKeyFace(icon=(isFav ? "saved" : "heart"))
                             button -exact-press-scale=0.96 press=tune disabled=scanning flex=1 min-width=0 testId="shuffle" appearance="none" padding=0 aria-label=t("shuffle-aria") aria-keyshortcuts="ArrowRight"
                               display="flex" flex-direction="column" height=54 border-radius=27 align-items="center" justify-content="center"
-                              background-color="brand" opacity=(scanning ? 0.50 : 1) box-shadow=(scanning ? "none" : "0 7px 0 #C2401F,0 16px 26px rgba(58,41,30,.22)")
+                              background-color="brand" opacity=(scanning ? 0.50 : 1) box-shadow=(scanning ? "none" : "0 7px 0 #C2401F")
                               transition=(still ? "none" : "box-shadow 150ms ease")
                               text (scanning ? (namedPlayback ? t("station-connecting") : t("shuffle-busy")) : t("shuffle")) font-size="min(-exact-title3, 20px)" font-weight=700 color="brandInk"
                             button -exact-press-scale=0.96 press=togglePlay disabled=tuning testId="play-toggle" appearance="none" padding=0
@@ -805,7 +810,7 @@ component App
 
       row role="tablist" testId="tabs" flex=0 accent-color="brand" inert=sheetOpen display=(sheetOpen ? "none" : "flex")
         padding=`8px 18px max(26px, var(--exact-safe-area-inset-bottom))`
-        background-color=`light-dark(rgba(244,236,223,.92), rgba(27,20,16,.92))`
+        background-color="paper"
         for t in nav.tabs key=t.name
           button role="tab" -exact-press-scale=0.96 press=selectTab(t.name) testId=`tab-${t.name}` aria-controls=`panel-${t.name}`
             aria-selected=(nav.tab == t.name) appearance="none" flex=1 min-height=0 padding=0
@@ -887,7 +892,10 @@ component StationTags
     tags: string[]
   state available = 0
   state widths: number[] = []
-  resource visible = fitTags(tags, widths, available) when available > 0 as shape string[] else empty()
+  derive measured = available > 0 and widths.length == tags.length and not widths.includes(0)
+  derive allFit = measured and sum(widths) + 6 * (tags.length - 1) <= available
+  resource fitting = fitTags(tags, widths, available) when widths.length > 0 and available > 0 and not allFit as shape string[] else empty()
+  derive visible = allFit ? tags : fitting
   action fit(w: number, h: number)
     available = w
     widths = tags.map(tag => frame(`probe-${tag}`).width)
