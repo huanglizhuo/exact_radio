@@ -14,6 +14,5 @@ for route in library favorites history; do
   cp "$dist/shell.html" "$output/app/$route.html"
 done
 rm "$output/app/shell.html"
-cp docs/images/ios-*.webp "$output/media/"
 cp "$dist/robots.txt" "$output/robots.txt"
 if [[ -d "$dist/.well-known" ]]; then cp -R "$dist/.well-known" "$output/"; fi

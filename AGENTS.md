@@ -4,7 +4,7 @@ Notes for agents (and humans) working in this repo.
 
 ## Repo layout
 
-- `airwave/` — the Exact app (漫游电台). `app.contract` view, `app.ts` logic, `app.forma` design tokens, `strings/{zh,en}.json` locales, `app.test.contract` tests.
+- `airwave/` — the Exact app (漫游电台 / Roam Radio; internal codename and bundle ID `com.clothpath.airwave` stay `airwave`). `app.contract` view, `app.ts` logic, `app.forma` design tokens, `strings/{zh,en}.json` locales, `app.test.contract` tests.
 - `exact.mjs` (inside `airwave/`) is a wrapper over the Exact SDK checkout named by `EXACT` (default `../.extern/exact`, gitignored, machine-specific).
 - Toolchain on this Mac: bun at `~/.bun/bin/bun` (also `~/.bun-1.4.2`, `.tools/bun`), node/npx at `~/.local/bin`.
 

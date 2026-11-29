@@ -1,10 +1,10 @@
-# 漫游电台 · Airwave
+# 漫游电台 · Roam Radio
 
 点「随便听听」，地球会在搜台时旋转，停稳后标出电台所在的国家。也可以先选地区或风格，再从那里开始听。[打开在线版](https://radio.clothpath.com/app) · [应用官网](https://radio.clothpath.com/)
 
 ## 应用截图
 
-以下截图来自 iPhone 17 模拟器。收听页和收藏页使用浅色外观，足迹页使用深色外观。
+以下截图来自 iPhone 模拟器。收听页和收藏页使用浅色外观，足迹页使用深色外观。
 
 <table>
   <tr>
@@ -13,9 +13,9 @@
     <th scope="col">电台簿 · 足迹</th>
   </tr>
   <tr>
-    <td><img src="docs/images/ios-radio.webp" width="240" alt="地球标出德国，正在播放 hr1 Osthessen，下方可收藏、换台或暂停"></td>
-    <td><img src="docs/images/ios-favorites.webp" width="240" alt="收藏列表展示电台的国旗、名称和风格，右侧红心可取消收藏"></td>
-    <td><img src="docs/images/ios-history.webp" width="240" alt="深色外观下的足迹按今天和昨天分组，显示各电台的收听时间"></td>
+    <td><img src="site/media/ios-radio.webp" width="240" alt="地球标出德国，正在播放 hr1 Osthessen，下方可收藏、换台或暂停"></td>
+    <td><img src="site/media/ios-favorites.webp" width="240" alt="收藏列表展示电台的国旗、名称和风格，右侧红心可取消收藏"></td>
+    <td><img src="site/media/ios-history.webp" width="240" alt="深色外观下的足迹按今天和昨天分组，显示各电台的收听时间"></td>
   </tr>
 </table>
 
@@ -25,16 +25,10 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| [site/](site/) | 产品官网、隐私政策和支持页源文件，与播放器由同一条流水线发布 |
-| [airwave/](airwave/) | 应用本体：`app.contract`（视图）、`app.ts`（数据模块）、`app.json`（清单）、`app.test.contract`（交互测试） |
-| [docs/01-research-exact.md](docs/01-research-exact.md) | Exact 框架深度调研：渲染模型、Contract 语言、音频/媒体会话/后台播放、网络与 ATS 限制、与 RN/Flutter/Tauri 的对比 |
-| [docs/02-research-radio-browser.md](docs/02-research-radio-browser.md) | radio-browser API 实测：规模、端点、字段、数据质量（2000 条样本统计）、性能、许可与礼节、没有的东西 |
-| [docs/03-plan.md](docs/03-plan.md) | **实现计划**：产品范围、架构、数据层、持久化、播放器状态机、跨平台差异矩阵、P0–P3 里程碑与验收、风险、决策记录 |
-| [docs/04-build-log.md](docs/04-build-log.md) | 实现记录：Contract 语法踩坑、工具链补丁、三端布局经验、验证方式 |
-| [docs/05-ui-redesign.md](docs/05-ui-redesign.md) | **UI/UX 重构**：同类 app 调研（Sonos / TuneIn / iHeartRadio / Radio Garden / iOS 26 Liquid Glass）、新信息架构、首页与播放面板规格、设计令牌、与第一版的对照 |
-| [docs/06-hig-review.md](docs/06-hig-review.md) | **Liquid Glass / HIG 复核**：按 apple-design-skill 的五镜流程逐条对照，列出已修（浮动玻璃栏、regular 材质的迷你条、44×44 触控目标）与待办（面板改 sheet、辅助功能设置复核、macOS 快捷键） |
-
-早期方案和实施记录保留在 `docs/`。
+| [site/](site/) | 产品官网、隐私政策、支持页及截图资源，与播放器由同一条流水线发布 |
+| [airwave/](airwave/) | 应用本体（内部代号 `airwave`）：`app.contract`（视图）、`app.ts`（数据模块）、`app.json`（清单）、`app.test.contract`（交互测试） |
+| [store/RELEASE.md](store/RELEASE.md) | App Store、Google Play、TestFlight 与 GitHub Release 发布手册 |
+| [scripts/](scripts/) | 站点构建、商店签名打包、Play APK 拉取与 Release 定期清理脚本 |
 
 ## 跑起来
 

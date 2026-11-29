@@ -2,7 +2,7 @@ name: Deploy radio.clothpath.com
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'airwave/**', 'docs/images/ios-*.webp', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
+    paths: ['site/**', 'airwave/**', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
   workflow_dispatch:
 permissions:
   contents: read
