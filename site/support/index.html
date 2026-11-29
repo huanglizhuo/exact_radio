@@ -3,31 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>支持与电台信息 · Roam Radio Support</title>
+  <title data-zh="支持与电台信息 · 漫游电台" data-en="Station information and support · Roam Radio">支持与电台信息 · 漫游电台</title>
   <link rel="stylesheet" href="/site.css">
+  <script src="/language.js"></script>
 </head>
 <body>
-  <header><a href="/">漫游电台 · Roam Radio</a><a href="/app">打开播放器 · Listen</a></header>
-  <main><article>
-    <h1>漫游电台支持</h1>
-    <p>遇到播放或后台收听问题，请告诉我们电台名称、设备型号、系统版本，以及出现问题时的操作。</p>
-    <section id="stations">
-      <h2>电台从哪里来？</h2>
-      <p>漫游电台使用 Radio Browser 的社区目录查找电台。你点选电台后，设备直接连接该台的直播地址。节目由各电台编排，收听范围和播出时间由提供方决定。</p>
-      <p>Radio Browser 将收集的目录数据开放为公有领域，包括电台名称、标签和直播链接。节目、录音、台标和商标的权利归各自权利人所有。<a href="https://www.radio-browser.info/">目录许可</a> · <a href="https://www.radio-browser.info/add">电台提交与权属说明</a></p>
-      <h2>更正信息或请求移除</h2>
-      <p>电台运营者或权利人可以直接联系我们。请注明电台名称、受影响的直播或台标链接、相关国家或地区，以及希望更正或移除的内容。若涉及权利问题，请说明你与电台或相关作品的关系，以便我们核实并回复。</p>
-      <p><a href="mailto:lizhuo.huang@outlook.com">lizhuo.huang@outlook.com</a></p>
-    </section>
-    <section id="station-rights" lang="en">
-      <h2>Stations and broadcasts</h2>
-      <p>Roam Radio finds stations through the community-maintained Radio Browser directory. When you tune in, your device connects directly to the station’s stream. Broadcasters choose their programming, listening territories and schedules.</p>
-      <p>Radio Browser makes its collected directory data, including station names, tags and stream links, available in the public domain. Broadcasts, recordings, station artwork and trademarks belong to their respective rights holders. <a href="https://www.radio-browser.info/">Directory license</a> · <a href="https://www.radio-browser.info/add">Station submission information</a></p>
-      <h2>Corrections, removal and support</h2>
-      <p>For corrections or removal, email the station name, stream or artwork URL, affected territories and the change you are requesting. For rights requests, include your relationship to the station or work. For playback issues, include your device, operating system and what happened.</p>
-      <p><a href="mailto:lizhuo.huang@outlook.com">lizhuo.huang@outlook.com</a></p>
-    </section>
-  </article></main>
-  <footer><a href="/privacy/">隐私政策 · Privacy</a></footer>
+  <header>
+    <a class="brand" href="/"><i class="bars" aria-hidden="true"></i><span lang="zh-Hans">漫游电台</span><span lang="en">Roam Radio</span></a>
+    <nav>
+      <a href="/app"><span lang="zh-Hans">打开播放器</span><span lang="en">Open the player</span></a>
+      <button id="language" type="button" hidden>English</button>
+    </nav>
+  </header>
+  <main>
+    <article>
+      <h1><span lang="zh-Hans">漫游电台支持</span><span lang="en">Roam Radio support</span></h1>
+      <p><span lang="zh-Hans">遇到播放或后台收听问题，请告诉我们电台名称、设备型号、系统版本，以及出现问题时的操作。</span><span lang="en">For playback or background listening issues, tell us the station name, your device model, operating system version and what you were doing when the problem occurred.</span></p>
+      <section id="stations">
+        <div id="station-rights">
+          <div lang="zh-Hans">
+            <h2>电台从哪里来？</h2>
+            <p>漫游电台使用 Radio Browser 的社区目录查找电台。你点选电台后，设备直接连接该台的直播地址。节目由各电台编排，收听范围和播出时间由提供方决定。</p>
+            <p>Radio Browser 将收集的目录数据开放为公有领域，包括电台名称、标签和直播链接。节目、录音、台标和商标的权利归各自权利人所有。<a href="https://www.radio-browser.info/">目录许可</a> · <a href="https://www.radio-browser.info/add">电台提交与权属说明</a></p>
+            <h2>更正信息或请求移除</h2>
+            <p>电台运营者或权利人可以直接联系我们。请注明电台名称、受影响的直播或台标链接、相关国家或地区，以及希望更正或移除的内容。若涉及权利问题，请说明你与电台或相关作品的关系，以便我们核实并回复。</p>
+          </div>
+          <div lang="en">
+            <h2>Stations and broadcasts</h2>
+            <p>Roam Radio finds stations through the community-maintained Radio Browser directory. When you tune in, your device connects directly to the station’s stream. Broadcasters choose their programming, listening territories and schedules.</p>
+            <p>Radio Browser makes its collected directory data, including station names, tags and stream links, available in the public domain. Broadcasts, recordings, station artwork and trademarks belong to their respective rights holders. <a href="https://www.radio-browser.info/">Directory license</a> · <a href="https://www.radio-browser.info/add">Station submission information</a></p>
+            <h2>Corrections and removal requests</h2>
+            <p>For corrections or removal, email the station name, stream or artwork URL, affected territories and the change you are requesting. For rights requests, include your relationship to the station or work.</p>
+          </div>
+          <p><a href="mailto:lizhuo.huang@outlook.com">lizhuo.huang@outlook.com</a></p>
+        </div>
+      </section>
+    </article>
+  </main>
+  <footer><a href="/privacy/"><span lang="zh-Hans">隐私政策</span><span lang="en">Privacy</span></a></footer>
 </body>
 </html>

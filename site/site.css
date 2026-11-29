@@ -20,7 +20,9 @@ nav {display:flex;align-items:center;gap:clamp(18px,3vw,42px)}
 nav a,nav button,.site-footer>a:not(.brand) {font:inherit;font-size:14px;font-weight:600;text-decoration:none}
 nav button {color:inherit;background:transparent;padding:6px 12px;border:1px solid var(--line);border-radius:100px;cursor:pointer}
 nav a:hover,.site-footer a:hover {text-decoration:underline}
-html[lang="en"] .landing span[lang="zh-Hans"],html[lang="zh-Hans"] .landing span[lang="en"] {display:none}
+html[lang="en"] body [lang="zh-Hans"]:not(#language),
+html[lang="zh-Hans"].localized body [lang="en"]:not(#language),
+html[lang="zh-Hans"] .landing [lang="en"]:not(#language) {display:none}
 .hero {display:grid;grid-template-columns:1.04fr 1fr;align-items:center;gap:clamp(32px,5vw,96px);padding:clamp(32px,4.5vw,82px) 0}
 .product-name {font-size:clamp(15px,1.3vw,21px);font-weight:650;letter-spacing:.1em;display:flex;align-items:center;gap:12px}
 .product-name::before {content:"";width:27px;height:3px;background:var(--orange)}
@@ -56,7 +58,7 @@ article h1 {font-size:clamp(34px,5vw,56px);margin-bottom:.75em}
 article h2 {font-size:24px;margin:1.5em 0 .4em}
 article p {margin-bottom:1em}
 @media(max-width:720px){
-  .mast,.site-footer {padding:15px 0}
+  .mast,.site-footer,body:not(.landing)>header {padding:15px 0;gap:12px;flex-wrap:wrap}
   .hero {grid-template-columns:1fr;gap:26px}
   h1 {font-size:clamp(58px,12vw,83px)}
   .globe {aspect-ratio:1.6}
