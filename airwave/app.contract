@@ -50,7 +50,6 @@ shape Reply
   ok: bool
 
 shape Media
-  height: number
   prefersReducedMotion: bool
   prefersColorScheme: string
 
@@ -106,11 +105,8 @@ fn countrySummary(c: CountryCount): string =
 fn placeName(country: string): string =
   country == "" or country == "??" ? t("place-unknown") : country
 
-fn chipOn(on: bool): string =
-  on ? "ink" : "transparent"
-
-fn chipFg(on: bool): string =
-  on ? "paper" : "ink"
+fn filterSelected(group: string, key: string, regions: string[], genre: string): bool =
+  group == "genre" ? genre == key : key == "all" ? regions.length == 0 : regions.includes(key)
 
 component App
   state wantPlay = false
@@ -151,7 +147,7 @@ component App
   state reconnectTry = 0
   state sheetOffset = 0
   state sheetFocusId = ""
-  state regionKeys: string[] = ["asia", "europe", "africa", "americas", "oceania"]
+  state regionKeys: string[] = ["all", "asia", "europe", "africa", "americas", "oceania"]
   state genreKeys: string[] = ["all", "pop", "jazz", "classical", "rock", "electronic", "news", "folk"]
   state nowMs = 0
 
@@ -188,8 +184,7 @@ component App
   derive curArtwork = match current { case some(s) => s.favicon, case none => "" }
   derive curStream = match current { case some(s) => (triedFallback and s.fallback != "" ? s.fallback : s.stream), case none => "" }
   derive playing = wantPlay and status == "playing"
-  derive busy = tuning
-  derive buffering = wantPlay and status == "loading" and not busy
+  derive buffering = wantPlay and status == "loading" and not tuning
   derive showStation = hasCurrent and confirmedId == currentId and not tuning and not autoPending
   derive faceId = match faceStation { case some(s) => s.id, case none => "" }
   derive scanning = tuning or autoPending or (not showStation and wantPlay and (status == "loading" or status == "reconnecting"))
@@ -205,27 +200,19 @@ component App
   derive favoriteIds = needsBookRows ? favs.map(station => station.id) : savedIds
   derive resumeStation = match first(foot.recent) { case some(row) => some(row.station), case none => first(lastPlayed) }
   derive isFav = showStation and favoriteIds.includes(currentId)
-  derive lampOn = playing and not busy
-  derive lampColor = lampOn ? "brand" : busy or buffering or status == "reconnecting" ? "amber" : "lampIdle"
-  derive statusLabel = (busy or autoPending
-    ? t("status-tuning")
-    : not hasCurrent
-    ? t("status-standby")
-    : status == "reconnecting"
-    ? t("status-reconnecting")
-    : status == "loading"
-    ? t("status-buffering")
-    : status == "failed"
-    ? t("status-off-air")
-    : not wantPlay
-    ? t("status-paused")
-    : t("status-on-air"))
+  derive lampColor = playing and not tuning ? "brand" : tuning or buffering or status == "reconnecting" ? "amber" : "lampIdle"
+  derive statusLabel = (tuning or autoPending ? t("status-tuning")
+    : not hasCurrent ? t("status-standby")
+    : status == "reconnecting" ? t("status-reconnecting")
+    : status == "loading" ? t("status-buffering")
+    : status == "failed" ? t("status-off-air")
+    : not wantPlay ? t("status-paused") : t("status-on-air"))
   derive curLat = match faceStation { case some(s) => s.lat, case none => 0 }
   derive curCountryCode = match faceStation { case some(s) => s.countryCode, case none => "" }
   derive filterLabel = ((regions.length == 0 ? t("filter-world") : regions.map((r) => regionName(r)).join(t("sep")))
     + (genre == "all" ? "" : ` · ${genreName(genre)}`))
   // Focus stops inside the filter sheet, in DOM order, for the Tab cycle.
-  derive sheetStops = (["sheet-cancel", "region-all"]
+  derive sheetStops = (["sheet-cancel"]
     .concat(regionKeys.map((k) => `region-${k}`))
     .concat(genreKeys.map((k) => `genre-${k}`))
     .concat(["apply-sheet"]))
@@ -236,15 +223,10 @@ component App
     : not namedPlayback ? ""
     : failedPlayer ? t("row-failed")
     : buffering or status == "reconnecting" ? t("row-connecting") : "")
-  derive errorHint = (errorCode == "network"
-    ? t("error-network")
-    : errorCode == "decode"
-    ? t("error-decode")
-    : errorCode == "src-not-supported"
-    ? t("error-src")
-    : errorCode == "not-allowed"
-    ? t("error-blocked")
-    : t("error-other"))
+  derive errorHint = (errorCode == "network" ? t("error-network")
+    : errorCode == "decode" ? t("error-decode")
+    : errorCode == "src-not-supported" ? t("error-src")
+    : errorCode == "not-allowed" ? t("error-blocked") : t("error-other"))
 
   resource favs = loadFavorites(isZh) when needsBookRows as shape Station[] else empty()
   resource savedIds = loadFavoriteIds() when hasCurrent and not needsBookRows as shape string[] else empty()
@@ -410,17 +392,19 @@ component App
       autoLeft = 0
 
   action start(s: Station, prior: string[])
-    tuning = false
-    autoPending = false
     attempted = prior.concat([s.id])
     confirmedId = ""
     current = some(s)
-    wantPlay = true
-    status = "loading"
+    heard = false
+    beginPlayback()
+
+  action beginPlayback
+    tuning = false
+    autoPending = false
+    resumePlayback()
     errorCode = ""
     triedFallback = false
     reconnectTry = 0
-    heard = false
     hostPausePending = false
     mediaRev = mediaRev + 1
 
@@ -430,7 +414,7 @@ component App
     start(s, [])
 
   action togglePlay
-    if busy and status != "failed"
+    if tuning and status != "failed"
       tune()
     else
       transport()
@@ -445,15 +429,17 @@ component App
     else
       if mediaRev == 0
         mediaRev = 1
-      wantPlay = true
-      status = "loading"
+      resumePlayback()
+
+  action resumePlayback
+    wantPlay = true
+    status = "loading"
 
   action hostPlay(attempt: number)
     if attempt == mediaRev
       hostPausePending = false
       if status == "paused" or status == "idle"
-        wantPlay = true
-        status = "loading"
+        resumePlayback()
 
   action started(attempt: number)
     if attempt == mediaRev and wantPlay and (status == "loading" or status == "reconnecting" or status == "playing")
@@ -537,17 +523,9 @@ component App
       sweep(attempted)
 
   action retry
-    tuning = false
-    autoPending = false
     autoLeft = namedPlayback ? 0 : 2
     attempted = [currentId]
-    errorCode = ""
-    status = "loading"
-    wantPlay = true
-    triedFallback = false
-    reconnectTry = 0
-    hostPausePending = false
-    mediaRev = mediaRev + 1
+    beginPlayback()
 
   action toggleFav
     if not favoriteDisabled
@@ -602,23 +580,20 @@ component App
             scrollIntoView(id, block="nearest", behavior="instant")
           case none
 
-  action flipAllRegions
-    draftRegions = []
-
-  action flipRegion(k: string)
-    draftRegions = draftRegions.includes(k) ? draftRegions.filter(x => x != k) : draftRegions.concat([k])
-
-  action setGenre(k: string)
-    draftGenre = k
+  action selectFilter(group: string, key: string)
+    if group == "genre"
+      draftGenre = key
+    else if key == "all"
+      draftRegions = []
+    else
+      draftRegions = draftRegions.includes(key) ? draftRegions.filter(x => x != key) : draftRegions.concat([key])
 
   action applySheet
     sheetOpen = false
     focus("open-filter")
-    let nextRegions = draftRegions
-    let nextGenre = draftGenre
-    regions = nextRegions
-    genre = nextGenre
-    send savedPrefs = savePrefs(nextRegions, nextGenre)
+    regions = draftRegions
+    genre = draftGenre
+    send savedPrefs = savePrefs(draftRegions, draftGenre)
     resetReplacements()
     sweep([currentId])
 
@@ -854,26 +829,14 @@ component App
                 text t("cancel") font-size="min(-exact-subheadline, 14px)" font-weight=500 color="ink"
           scroll flex-shrink=1 min-height=0 overflow-x="hidden" overscroll-behavior="contain" testId="sheet-scroll"
             column gap=20
-              column gap=10
-                text t("sheet-regions") font-size="0.6875rem" color="muted"
-                row flex-wrap="wrap" gap=8
-                  button id="region-all" -exact-press-scale=0.96 press=flipAllRegions testId="region-all" appearance="none" padding=0 aria-pressed=(draftRegions.length == 0)
-                    view min-height=44 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center"
-                      border="1.5px solid ink" background-color=chipOn(draftRegions.length == 0)
-                      text t("filter-world") font-size="min(-exact-subheadline, 14px)" font-weight=500 color=chipFg(draftRegions.length == 0)
-                  for k in regionKeys key=k
-                    button id=`region-${k}` -exact-press-scale=0.96 press=flipRegion(k) testId=`region-${k}` appearance="none" padding=0 aria-pressed=draftRegions.includes(k)
-                      view min-height=44 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center"
-                        border="1.5px solid ink" background-color=chipOn(draftRegions.includes(k))
-                        text regionName(k) font-size="min(-exact-subheadline, 14px)" font-weight=500 color=chipFg(draftRegions.includes(k))
-              column gap=10
-                text t("sheet-genre") font-size="0.6875rem" color="muted"
-                row flex-wrap="wrap" gap=8
-                  for k in genreKeys key=k
-                    button id=`genre-${k}` -exact-press-scale=0.96 press=setGenre(k) testId=`genre-${k}` appearance="none" padding=0 aria-pressed=(draftGenre == k)
-                      view min-height=44 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center"
-                        border="1.5px solid ink" background-color=chipOn(draftGenre == k)
-                        text genreName(k) font-size="min(-exact-subheadline, 14px)" font-weight=500 color=chipFg(draftGenre == k)
+              for group in ["region", "genre"] key=group
+                column gap=10
+                  text (group == "region" ? t("sheet-regions") : t("sheet-genre")) font-size="0.6875rem" color="muted"
+                  row flex-wrap="wrap" gap=8
+                    for k in (group == "region" ? regionKeys : genreKeys) key=k
+                      button id=`${group}-${k}` -exact-press-scale=0.96 press=selectFilter(group, k) testId=`${group}-${k}` appearance="none" padding=0
+                        aria-pressed=filterSelected(group, k, draftRegions, draftGenre)
+                        FilterChip(label=(group == "genre" ? genreName(k) : k == "all" ? t("filter-world") : regionName(k)), selected=filterSelected(group, k, draftRegions, draftGenre))
               link href="https://radio.clothpath.com/privacy/" testId="privacy-policy" min-height=44
                 text t("privacy-policy") font-size="min(-exact-subheadline, 14px)" color="muted"
           button id="apply-sheet" -exact-press-scale=0.96 press=applySheet testId="apply-sheet" appearance="none" padding=0 flex-shrink=0
@@ -915,6 +878,15 @@ component BookStationDetails
           text subtitle font-size="0.8125rem" color="muted" width="100%" text-align="start" line-clamp=1 text-overflow="ellipsis" overflow="hidden"
         if status != ""
           text status font-size="0.8125rem" color="brandDeep" text-align="start" aria-live="polite" testId=(history ? "recent-play-status" : "fav-play-status")
+
+component FilterChip
+  props
+    label: string
+    selected: bool
+  view
+    view min-height=44 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center"
+      border="1.5px solid ink" background-color=(selected ? "ink" : "transparent")
+      text label font-size="min(-exact-subheadline, 14px)" font-weight=500 color=(selected ? "paper" : "ink")
 
 component FavoriteHeart
   props
