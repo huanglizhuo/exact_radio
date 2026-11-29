@@ -14,10 +14,12 @@ Run from `airwave/`:
 
 ```sh
 bun exact.mjs verify            # web verify (tests + findings)
-bun exact.mjs verify android    # needs home access (~/.gradle); ~80 s
-bun exact.mjs android --run     # build + install on the connected device
+EXACT=$(python3 ../scripts/mobile-sdk.py) bun exact.mjs verify android    # needs home access (~/.gradle); ~80 s
+bun run android --run     # build + install on the connected device
 bun exact.mjs web-build         # build web bundle to target/web-dist
 ```
+
+Android development builds and Android test drives using the pinned mobile SDK default to the `debug` variant (`com.clothpath.airwave.debug`). Release APKs and the Play AAB use the base application ID.
 
 ## Deploy (web → Cloudflare Pages)
 

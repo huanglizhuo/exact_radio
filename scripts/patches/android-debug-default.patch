@@ -1,0 +1,14 @@
+--- a/scripts/app-cli.mjs
++++ b/scripts/app-cli.mjs
+@@ -363,6 +363,11 @@
+   }
+   // A game's hosts are its bake's (game/README.md): its drives stay the web's unless named.
+   const host = hostOf(verb, rest, game ? {} : declared);
++  const localAndroid = verb === 'android' && !rest.includes('--release') && !rest.includes('--bundle');
++  if ((localAndroid || host === 'android') && declared.variants?.debug && !process.env.EXACT_VARIANT) {
++    process.env.EXACT_VARIANT = 'debug';
++    process.env.EXACT_VARIANT_APP = realpathSync(dir);
++  }
+   const verbs = appVerbs(name, dir, { host, game });
+   const own = declared.commands ?? {};
+   const clash = Object.keys(own).find((name) => verbs[name]);

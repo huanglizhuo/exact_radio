@@ -1,0 +1,88 @@
+--- a/host/apple/build.mjs
++++ b/host/apple/build.mjs
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env bun
++import { localizedAppNames } from '../../scripts/mobile-app-names.mjs';
+ import { writePrivacyManifest } from './privacy.mjs';
+ import { writeAppleBatchReader } from '../../kernel/build/apple-batch.mjs';
+ // Build the macOS, iOS, or tvOS app: Rust static library (cargo) + Swift presenter (swift build).
+@@ -375,12 +376,15 @@
+ /** `<tag>.lproj/InfoPlist.strings` under `dir`, one per strings table, with
+  * that table's purposes (a missing translation already fell back to the
+  * base in the bake, as `t` does). */
+-export function writeUsageStrings(reach, dir) {
++export function writeUsageStrings(reach, dir, appDir) {
++  const names = appDir ? localizedAppNames(appDir) : {};
+   const usage = Object.entries(reach?.usage ?? {});
+-  if (!usage.length) return;
+-  for (const locale of reach.locales) {
++  if (!usage.length && !appDir) return;
++  for (const locale of new Set([...(reach?.locales ?? []), ...Object.keys(names)])) {
+     mkdirSync(resolve(dir, `${locale}.lproj`), { recursive: true });
+-    writeFileSync(resolve(dir, `${locale}.lproj`, 'InfoPlist.strings'), plistFile(Object.fromEntries(usage.map(([key, texts]) => [key, texts[locale]]))));
++    const strings = Object.fromEntries(usage.map(([key, texts]) => [key, texts[locale] ?? texts[reach.base]]));
++    if (names[locale]) strings.CFBundleDisplayName = names[locale];
++    writeFileSync(resolve(dir, `${locale}.lproj`, 'InfoPlist.strings'), plistFile(strings));
+   }
+ }
+ 
+--- a/host/apple/embed.mjs
++++ b/host/apple/embed.mjs
+@@ -356,10 +356,7 @@
+       mkdirSync(resourcesDir, { recursive: true });
+       for (const from of new Set(packageResources)) cpSync(from, resolve(resourcesDir, basename(from)), { recursive: true });
+     }
+-    if (appleReach && Object.keys(appleReach.usage ?? {}).length) {
+-      mkdirSync(resourcesDir, { recursive: true });
+-      writeUsageStrings(appleReach, resourcesDir);
+-    }
++    writeUsageStrings(appleReach, resourcesDir, app.dir);
+     const wantsAssets = Boolean(buildReceipt.binary?.metadata?.appleAssetCatalogs?.length || app.manifest.host?.ios?.icon || app.manifest.icons?.length || app.manifest.alternate_icons?.length);
+     if (wantsAssets && linkRoot) {
+       mkdirSync(resourcesDir, { recursive: true });
+--- a/host/apple/bundle.mjs
++++ b/host/apple/bundle.mjs
+@@ -269,7 +269,7 @@
+   writeFileSync(resolve(bundle, 'Info.plist'), infoPlist(app, device, { development, distributed: distribution, reach: appleReach, icon: { ...assetKeys, ...(!tv ? watchSyncKeys(app, bakedCompat.inputs?.grantCeiling) : {}) }, distribution: stamp, tv }));
+   if (!tv && watchSyncSelected(app)) writeFileSync(resolve(bundle, 'watch-sync.plan'), bakedPlan);
+   if (shared) run('plutil', ['-insert', 'ExactWidgetGeneration', '-string', createHash('sha256').update(JSON.stringify([bakedCompat.id, buildReceipt.graph.artifacts])).digest('hex'), resolve(bundle, 'Info.plist')]);
+-  writeUsageStrings(appleReach, bundle);
++  writeUsageStrings(appleReach, bundle, app.dir);
+   // AlarmKit's countdown is a Live Activity the extension draws (LLP 1133.030 D8 item 2).
+   for (const [key, value] of Object.entries(alarmKeys(alarm, tv))) run('plutil', ['-replace', key, '-bool', String(value), resolve(bundle, 'Info.plist')]);
+   intents?.place(bundle); // LLP 1133.023 D8: the faces' App Intents metadata
+--- a/host/apple/repack.mjs
++++ b/host/apple/repack.mjs
+@@ -349,7 +349,7 @@
+     // What assembleIOS adds after it for an app with widgets, in its order (plutil -insert, as it writes them).
+     const infoPath = resolve(bundle, 'Info.plist');
+     if (widgets) tool('plutil', ['-insert', 'ExactWidgetGeneration', '-string', createHash('sha256').update(JSON.stringify([compat.id, graph.artifacts])).digest('hex'), infoPath]);
+-    writeUsageStrings(appleReach, bundle);
++    writeUsageStrings(appleReach, bundle, app.dir);
+     mark('plist');
+     const ent = resolve(work, 'entitlements.plist');
+     writeFileSync(ent, entitled);
+--- a/scripts/agent-android.mjs
++++ b/scripts/agent-android.mjs
+@@ -1,3 +1,4 @@
++import { writeAndroidAppNames } from './mobile-app-names.mjs';
+ // The Android carrier (LLP 1107) drives the headless Linux host over adb (LLP 1012, host/painted/src/agent.rs).
+ // The Canvas reader (LLP 1076 §3.3) answers the same protocol in Kotlin's process over a forwarded socket.
+ //   bun scripts/agent-android.mjs build <app> [--apk] [--release] [--write-locks] [--install] [--run]
+@@ -1092,6 +1093,7 @@
+   try { icons = androidIcons(app.manifest, app.dir, resolve(dirs.app, 'icons/res')); }
+   catch (error) { for (const line of error.message.split('\n')) console.error(`${app.name}: ${line}`); return null; }
+   const launch = androidLaunch(app.manifest, resolve(dirs.app, 'launch/res'), app.dir);
++  writeAndroidAppNames(app.dir, resolve(dirs.app, 'launch/res'), app.manifest.variant?.name);
+   // Home-screen widgets for the rows with a `system*` family (LLP 1126.003 D1); accessory-only rows are Apple's alone.
+   const androidWidgets = systemWidgets(app.manifest);
+   if (app.manifest.widgets?.length && !androidWidgets.length) console.warn(`${app.name}: app.json's widgets declare only accessory families, which Android has no counterpart for, so this APK has no widget`);
+@@ -1170,7 +1172,7 @@
+     // shipped the reader's old classes once (LLP 1159.002 D1). A daemon started in the locks' own Gradle home would
+     // outlive the home.
+     const gradle = tasks => runGradle(['--no-watch-fs', ...(env.CI || graph.env.GRADLE_USER_HOME ? ['--no-daemon'] : []), ...tasks, ...gradleApp(app),
+-      `-Pabis=${abis.join(',')}`, `-PexactDevelopment=${development ? '1' : '0'}`, `-PapplicationId=${androidPackageId(app.manifest)}`, `-PappName=${app.displayName}`,
++      `-Pabis=${abis.join(',')}`, `-PexactDevelopment=${development ? '1' : '0'}`, `-PapplicationId=${androidPackageId(app.manifest)}`, '-PappName=@string/app_name',
+       `-PappBuildDir=${dirs.app}`, `-PcanvasBuildDir=${dirs.canvas}`, `-PvideoBuildDir=${dirs.video}`, `-PndkPath=${env.ANDROID_NDK_HOME}`, '--project-cache-dir', dirs.cache, `-Pkotlin.project.persistent.dir=${dirs.kotlin}`,
+       ...developmentApkArgs(development, profile, bundle), ...gpuArgs, ...(icons.icon ? [`-PappIcon=${icons.icon}`] : []), ...(icons.banner ? [`-PappBanner=${icons.banner}`] : []), ...(launch.theme ? [`-PappTheme=${launch.theme}`] : []), `-PwidgetsBuildDir=${dirs.widgets}`, ...librariesArgs, ...extensionArgs(app, out, config, bound, firebase, development), ...graph.args], { env: { ...env, ANDROID_HOME: androidSdk(env), ...graph.env } }, process.platform, { lockAdvice: maven.length && !writeLocks ? `${app.name}: Gradle locks or verification metadata do not match its dependencies; for an intended graph change, run ${androidLockCommand(app)}, then review and commit gradle.lockfile and gradle-verification.xml` : null });
+     const manifestTask = ':app:writeReleaseManifestPermissions';

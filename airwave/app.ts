@@ -451,8 +451,15 @@ const sources: Sources = {
     }
   },
 
-  globeAimState: ([_tick, zh]) => {
-    const { lat, lon, moving } = getGlobeAim();
+  globeAimState: ([_tick, zh, android, release, reported]) => {
+    let { lat, lon, moving } = getGlobeAim();
+    if (android) {
+      // Only the camera that painted this release can resolve its station.
+      const point = readDialRelease(reported, release);
+      if (!point) return { lat: 0, lon: 0, moving: true, cc: '', exact: false, label: '' };
+      [lat, lon] = point;
+      moving = false;
+    }
     const hit = locateAt(lat, lon);
     return { lat, lon, moving, cc: hit.cc, exact: hit.exact, label: countryLabel(hit.cc, zh) };
   },
@@ -605,6 +612,15 @@ const sources: Sources = {
 
 export const answer: Answer = (source, args, store, storage, native) =>
   sources[source](args, store, storage, native);
+
+function readDialRelease(message: string, release: string): [number, number] | undefined {
+  if (!release || !message.startsWith('[')) return undefined;
+  try {
+    const [ticket, lat, lon] = JSON.parse(message);
+    if (ticket === release && Number.isFinite(lat) && Math.abs(lat) <= 90 &&
+        Number.isFinite(lon) && Math.abs(lon) <= 180) return [lat, lon];
+  } catch { /* Ignore malformed frame messages. */ }
+}
 
 export const surfaces = { shuffleGlobe: 18 };
 export const draw: Draw = (_surface, args, ctx, frame) => drawShuffleGlobe(args, ctx, frame);

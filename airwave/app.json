@@ -8,11 +8,12 @@
   "theme_color": "#FAFBFD",
   "audio_session": "playback",
   "media_session": { "default_artwork": "assets/icon.png" },
-  "hatches": { "radio-globe": ["android"] },
-  "data": ["search", "still", "theme", "station", "country", "label", "lat", "lon"],
   "app": {
     "id": "com.clothpath.airwave",
     "name": "漫游电台"
+  },
+  "variants": {
+    "debug": { "idSuffix": ".debug", "name": "漫游电台 Debug" }
   },
   "strings": {
     "base": "zh"

@@ -20,6 +20,8 @@ case "${1:-}" in
     python3 ../scripts/verify-ios-encryption.py "$PWD/target/store/RoamRadio.ipa"
     ;;
   android)
+    bun ../scripts/build-android-globe.mjs
+    unset EXACT_VARIANT EXACT_VARIANT_APP
     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
     export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
     export EXACT_KEYSTORE="$credentials/upload.p12" EXACT_KEY_ALIAS=airwave-upload

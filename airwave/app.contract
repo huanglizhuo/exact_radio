@@ -140,6 +140,31 @@ fn themeName(k: string): string =
 fn themeSub(k: string): string =
   k == "soyuz" ? t("theme-soyuz-sub") : k == "field" ? t("theme-field-sub") : k == "pure" ? t("theme-pure-sub") : t("theme-jewel-sub")
 
+style SheetTitle
+  font-size="min(-exact-title2, 22px)" font-weight=700 line-height=1.2 color="ink"
+
+style SheetAction
+  min-height=44 min-width=44 padding="0 16px" border-radius=22
+  display="flex" align-items="center" justify-content="center" background-color="chipBg"
+
+style SheetActionLabel
+  font-size="min(-exact-subheadline, 14px)" font-weight=600 color="ink"
+
+style SectionLabel
+  font-size="0.75rem" font-weight=600 line-height=1.35 color="muted"
+
+style CardTitle
+  font-size="0.9375rem" font-weight=600 line-height=1.3 color="ink"
+
+style CardDescription
+  font-size="0.75rem" line-height=1.35 color="muted"
+
+style SupportingCopy
+  font-size="0.875rem" line-height=1.45 color="muted"
+
+style Metadata
+  font-size="0.8125rem" color="muted"
+
 component App
   state wantPlay = false
   state status = "idle"
@@ -201,6 +226,8 @@ component App
   state globeAiming = false
   state globeSettling = false
   state globeDragged = false
+  state androidRelease = ""
+  state androidAim = ""
   state aimPoll = 0
   state aimStillTicks = 0
   state aimMode = false
@@ -260,6 +287,29 @@ component App
   derive globeCountry = match globeStation { case some(s) => s.country, case none => "" }
   derive anySheetOpen = sheetOpen or settingsOpen
   derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not anySheetOpen
+  derive androidGlobe = page.platform == "android"
+  derive dialAiming = globeAiming or (aimMode and (tuning or autoPending))
+  derive dialFrame = (androidGlobe ? `globe|${globeSearching}|${encodeURIComponent(globeId)}|${globeLat}|${globeLon}|${globeHasCoord}|${globeCc}|${still or not radioVisible}|${media.prefersColorScheme == "dark"}|${dialAiming}|${isZh}|${globeTheme}|${nav.tab == "radio" and page.visibilityState != "hidden"}|${scanning and not aimMode}` : "")
+  task syncAndroidDial when androidGlobe key=dialFrame
+    after(1, sendDialFrame)
+  action sendDialFrame
+    postMessage(dialFrame, "android-dial")
+  action receiveDialFrame(message: string)
+    if message == "ready"
+      sendDialFrame()
+    else if message == "drag"
+      globeHeld = true
+      beginGlobeAim()
+    else if message == "cancel"
+      globeHeld = false
+      globeAiming = false
+      globeSettling = false
+    else if message.startsWith("release:")
+      androidRelease = message.slice(8)
+      releaseGlobe(0, 0)
+    else if message.startsWith("[")
+      androidAim = message
+
   derive skyAnimation = "none"
   derive shuffleLocked = scanning or buffering or (wantPlay and status == "reconnecting")
   derive favoriteDisabled = not showStation or favoritesPending or pending(savedList)
@@ -307,7 +357,7 @@ component App
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
   resource pickedShuffle = shuffleStation(dialRev, regions, genre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
   resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, genre, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
-  resource aimState = globeAimState(aimPoll, isZh) when globeSettling as shape GlobeAim else empty()
+  resource aimState = globeAimState(aimPoll, isZh, androidGlobe, androidRelease, androidAim) when globeSettling as shape GlobeAim else empty()
 
   mutation savedList as shape Reply queue refreshes favs, savedIds
   mutation logged as shape Reply queue refreshes foot
@@ -694,11 +744,14 @@ component App
         let nextDist = globeDragDist + max(dx, -dx) + max(dy, -dy)
         globeDragDist = nextDist
         if nextDist > 8
-          globeAiming = true
-          globeDragged = true
-          globeSettling = false
-          aimStillTicks = 0
-          autoPending = false
+          beginGlobeAim()
+
+  action beginGlobeAim
+    globeAiming = true
+    globeDragged = true
+    globeSettling = false
+    aimStillTicks = 0
+    autoPending = false
 
   action releaseGlobe(vx: number, vy: number)
     if not (scanning and not aimMode)
@@ -872,10 +925,7 @@ component App
                   if e.name == "radio"
                     column id="radio-viewport" position="relative" flex=1 min-height=0 overflow="hidden" background-color="paper"
 
-                      row position="relative" align-items="center" justify-content="space-between" width="100%"
-                        max-width=(wide ? 1200 : "100%") margin=(wide ? "0 auto" : "0") box-sizing="border-box"
-                        padding=(wide ? "18px 40px 8px" : "4px 22px")
-                        text localeName font-size=(wide ? "min(-exact-title2, 24px)" : "min(-exact-title3, 21px)") font-weight=700 color="ink" testId="locale-title"
+                      PageHeader(label=localeName, wide=wide, titleId="locale-title", headerId="radio-header")
                         row align-items="center" gap=8
                           button id="open-filter" -exact-press-scale=0.96 press=openSheet testId="open-filter" appearance="none" padding=0
                             row align-items="center" gap=6 min-height=44 padding="0 16px" border-radius=22 background-color="glassControl"
@@ -895,14 +945,12 @@ component App
 
                         column width="100%" flex=1 min-height=0 min-width=0 height=(wide ? "100%" : "auto") box-sizing="border-box" padding=(wide ? "0" : "10px 16px 14px") align-items="center" justify-content="center" position="relative" overflow="hidden"
                           view position="relative" width="100%" height="100%" max-height=(wide ? "min(560px, 72vh)" : 390) max-width=(wide ? 560 : 390)
-                            touch-action="none" pan=dragGlobe panrelease=releaseGlobe testId="shuffle-globe" aria-label=t("globe-aria")
-                            if page.platform == "android"
-                              view hatch="radio-globe" position="absolute" inset=0 pointer-events="none" aria-hidden=true
-                                data-search=(globeSearching ? "yes" : "no") data-still=(still or not radioVisible ? "yes" : "no") data-theme=(media.prefersColorScheme == "dark" ? "dark" : "light")
-                                data-station=globeId data-country=globeCc data-label=globeCountry
-                                data-lat=(globeHasCoord ? globeLat.toFixed(6) : "") data-lon=(globeHasCoord ? globeLon.toFixed(6) : "")
+                            testId="shuffle-globe" aria-label=t("globe-aria")
+                            if androidGlobe
+                              iframe id="android-dial" testId="android-dial" src="/assets/android-globe.html" load=sendDialFrame message=receiveDialFrame position="absolute" inset=0 width="100%" height="100%" border-width=0
                             else
-                              canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, globeCountry, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, (globeAiming or (aimMode and (tuning or autoPending))), isZh, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                              canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, globeCountry, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, dialAiming, isZh, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                              view position="absolute" inset=0 touch-action="none" pan=dragGlobe panrelease=releaseGlobe
                               if globeTheme != "pure"
                                 view position="absolute" top=0 left="14%" right="14%" height="15%" touch-action="none" pan=dragLon panrelease=releaseLon testId="lon-drum" aria-hidden=true
                                 view position="absolute" top="15%" bottom="10%" left=0 width="15%" touch-action="none" pan=dragLat panrelease=releaseLat testId="lat-drum" aria-hidden=true
@@ -949,9 +997,9 @@ component App
                                     text coordinates font-size="min(-exact-caption1, 12px)" font-variant-numeric="tabular-nums" color="muted" testId="station-coordinates"
                                       animation=(still ? "none" : "fadeSlideIn 220ms ease-out both")
                                 else if scanning
-                                  text (aimMode and aimOriginLabel != "" ? t("tuning-country", country=aimOriginLabel) : t("tuning-sub")) font-size="min(-exact-footnote, 13px)" color="muted"
+                                  text (aimMode and aimOriginLabel != "" ? t("tuning-country", country=aimOriginLabel) : t("tuning-sub")) class=SupportingCopy
                                 else if not hasCurrent
-                                  text t("standby-sub") font-size="min(-exact-footnote, 13.5px)" color="muted" line-height=1.45
+                                  text t("standby-sub") class=SupportingCopy
                               column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 justify-content="center" testId="tag-space"
                                 if failedPlayer
                                   row role="alert" align-items="center" flex-wrap="wrap" gap=8 padding="0 8px" testId="player-error"
@@ -1017,14 +1065,13 @@ component App
 
                   else if nav.tab == "library" and e.id == cur.id
                     column flex=1 min-height=0 width="100%" max-width=(wide ? 780 : "100%") margin=(wide ? "0 auto" : "0") pan=ignoreBookDrag touch-action="pan-y"
-                      row align-items="center" gap=8 padding=(wide ? "24px 32px 12px" : "14px 22px 8px") flex-shrink=0 testId="book-header"
-                        text t("tab-library") role="heading" aria-level=1 color="ink" font-size="2rem" line-height=1.2 font-weight=700 max-width="62%" testId="book-title"
+                      PageHeader(label=t("tab-library"), wide=wide, titleId="book-title", headerId="book-header")
                         column flex=1 min-width=0 min-height=44 justify-content="center" align-items="flex-end"
                           if showingHistory and foot.countryCount > 0
-                            button appearance="none" font-size="0.8125rem" color="muted" padding="0 4px" min-height=44 max-width="100%" press=toggleCountries aria-expanded=showCountries testId="places-summary"
+                            button appearance="none" class=Metadata padding="0 4px" min-height=44 max-width="100%" press=toggleCountries aria-expanded=showCountries testId="places-summary"
                               text `${foot.countryCount == 1 ? t("book-place-one") : t("book-places", n=foot.countryCount.toFixed(0))} ${showCountries ? "▴" : "▾"}`
                           else if not showingHistory and (not pending(favs) or favs.length > 0)
-                            text (favs.length == 1 ? t("book-station-one") : t("favs-count", n=favs.length.toFixed(0))) font-size="0.8125rem" color="muted"
+                            text (favs.length == 1 ? t("book-station-one") : t("favs-count", n=favs.length.toFixed(0))) class=Metadata
                       row role="radiogroup" aria-label=t("tab-library") margin=(wide ? "0 32px 14px" : "0 20px 8px") max-width=(wide ? 360 : "100%") padding=3 border-radius=16 background-color="chipBg" gap=4 flex-shrink=0
                         for section in ["favorites", "history"] key=section
                           button role="radio" aria-checked=((section == "history") == showingHistory) press=chooseBook(section == "history") testId=`book-${section}`
@@ -1038,9 +1085,8 @@ component App
                             column margin-top=40 padding="28px 24px" border-radius=22 align-items="center" gap=10
                               border="1.5px dashed dash" testId="favs-empty"
                               FavoriteHeart(filled=false, size=32)
-                              text t("favs-empty-title") font-size="1.0625rem" font-weight=600
-                              text t("favs-empty-body")
-                                font-size="0.875rem" color="muted" text-align="center" line-height=1.5
+                              text t("favs-empty-title") font-size="1.0625rem" font-weight=600 color="ink"
+                              text t("favs-empty-body") class=SupportingCopy text-align="center"
                               button -exact-press-scale=0.96 press=goRadio testId="empty-go-radio" appearance="none" padding=0
                                 view min-height=44 padding="0 22px" border-radius=22 display="flex" align-items="center" justify-content="center"
                                   background-color="ink"
@@ -1063,7 +1109,7 @@ component App
                               row width="100%" align-items="center" justify-content="space-between" gap=12 padding="14px 16px" border-radius=18 background-color="panel"
                                 column gap=2 align-items="flex-start" flex=1 min-width=0
                                   text t("foot-summary-title") font-size="0.8125rem" font-weight=600 color="brandDeep"
-                                  text (foot.countryCount == 1 ? t("foot-summary-one", stations=foot.stationCount.toFixed(0)) : t("foot-summary-body", countries=foot.countryCount.toFixed(0), stations=foot.stationCount.toFixed(0))) font-size="0.9375rem" font-weight=600 color="ink" text-align="start"
+                                  text (foot.countryCount == 1 ? t("foot-summary-one", stations=foot.stationCount.toFixed(0)) : t("foot-summary-body", countries=foot.countryCount.toFixed(0), stations=foot.stationCount.toFixed(0))) class=CardTitle text-align="start"
                                 text (showCountries ? "▴" : "▾") font-size="0.875rem" color="muted"
                           if showCountries and foot.countryCount > 0
                             row flex-wrap="wrap" gap=8 margin-bottom=12
@@ -1071,17 +1117,17 @@ component App
                                 text `${c.flag} ${countrySummary(c)}` aria-label=countrySummary(c) testId=`place-${c.cc}`
                                   padding="7px 12px" max-width="100%" border-radius=17 background-color="panel" font-size="0.875rem" line-height=1.4 color="ink"
                           if foot.stationCount == 0 and not pending(foot)
-                            text t("foot-empty") font-size="0.9375rem" color="muted" text-align="center" padding="36px 12px" testId="foot-empty"
+                            text t("foot-empty") class=SupportingCopy text-align="center" padding="36px 12px" testId="foot-empty"
                           for r in foot.recent key=r.station.id
                             column margin-bottom=8
                               if r.startsDay
-                                text dayHeading(r.at, epoch, time.utcOffset) font-size="1rem" font-weight=600 color="ink" padding="12px 0 8px"
+                                text dayHeading(r.at, epoch, time.utcOffset) class=SectionLabel role="heading" aria-level=2 padding="12px 0 8px"
                               button appearance="none" display="flex" flex-direction="row" -exact-press-scale=0.98 press=play(r.station) testId=`recent-${r.station.id}`
                                 min-height=68 gap=8 align-items="center" padding="4px 12px" border-radius=16 background-color="panel"
                                 border-width=(r.station.id == currentId and listStatus != "" ? 1.5 : 0) border-style="solid" border-color="brand"
                                 BookStationDetails(station=r.station, subtitle=r.station.country, history=true, status=(r.station.id == currentId ? listStatus : ""), live=(r.station.id == currentId and playing and not still))
                                 if r.at > 0
-                                  text formatTime(r.at, time.utcOffset, "short") font-size="0.8125rem" color="muted" flex-shrink=0 testId=`recent-time-${r.station.id}`
+                                  text formatTime(r.at, time.utcOffset, "short") class=Metadata flex-shrink=0 testId=`recent-time-${r.station.id}`
                       view position="absolute" left=0 right=0 bottom=0 height="calc(84px + var(--exact-safe-area-inset-bottom))"
                         background-image="linear-gradient(to bottom, transparent, paper)" pointer-events="none" aria-hidden=true
 
@@ -1133,17 +1179,16 @@ component App
             view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
           row align-items="flex-start" justify-content="space-between" gap=8 flex-shrink=0
             column gap=4 flex=1 min-width=0
-              text t("sheet-title") font-size="min(-exact-title2, 22px)" font-weight=700 testId="sheet-title"
-              text t("sheet-sub") font-size="min(-exact-subheadline, 14px)" color="muted"
+              text t("sheet-title") class=SheetTitle role="heading" aria-level=2 testId="sheet-title"
+              text t("sheet-sub") class=SupportingCopy
             button id="sheet-cancel" -exact-press-scale=0.96 press=cancelSheet testId="sheet-cancel" appearance="none" padding=0 background-color="transparent" aria-label=t("cancel")
-              view min-height=40 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center"
-                background-color="chipBg"
-                text t("cancel") font-size="min(-exact-subheadline, 14px)" font-weight=600 color="ink"
+              view class=SheetAction
+                text t("cancel") class=SheetActionLabel
           scroll flex-shrink=1 min-height=0 overflow-x="hidden" overscroll-behavior="contain" testId="sheet-scroll"
             column gap=20
               for group in ["region", "genre"] key=group
                 column gap=10
-                  text (group == "region" ? t("sheet-regions") : t("sheet-genre")) font-size="0.75rem" font-weight=600 color="muted"
+                  text (group == "region" ? t("sheet-regions") : t("sheet-genre")) class=SectionLabel role="heading" aria-level=3
                   row flex-wrap="wrap" gap=8
                     for k in (group == "region" ? regionKeys : genreKeys) key=k
                       button id=`${group}-${k}` -exact-press-scale=0.96 press=selectFilter(group, k) testId=`${group}-${k}` appearance="none" padding=0 border-radius=22 background-color="transparent"
@@ -1171,14 +1216,14 @@ component App
           view height=32 margin-bottom=-14 display="flex" align-items="center" justify-content="center" flex-shrink=0 touch-action="none" pan=dragSettings panrelease=releaseSettings testId="settings-grabber"
             view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
           row align-items="center" justify-content="space-between" gap=8 flex-shrink=0
-            text t("settings-title") font-size="min(-exact-title2, 22px)" font-weight=700 color="ink" testId="settings-title"
+            text t("settings-title") class=SheetTitle role="heading" aria-level=2 testId="settings-title"
             button id="settings-close" -exact-press-scale=0.96 press=closeSettings testId="settings-close" appearance="none" padding=0 background-color="transparent" aria-label=t("settings-done")
-              view min-height=40 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center" background-color="chipBg"
-                text t("settings-done") font-size="min(-exact-subheadline, 14px)" font-weight=600 color="ink"
+              view class=SheetAction
+                text t("settings-done") class=SheetActionLabel
           scroll flex-shrink=1 min-height=0 overflow-x="hidden" overscroll-behavior="contain" testId="settings-scroll"
             column gap=18
               column gap=10
-                text t("settings-theme-heading") font-size="0.75rem" font-weight=600 color="muted"
+                text t("settings-theme-heading") class=SectionLabel role="heading" aria-level=3
                 row flex-wrap="wrap" gap=10
                   for k in themeKeys key=k
                     button id=`theme-${k}` role="radio" aria-checked=(globeTheme == k) -exact-press-scale=0.97 press=selectTheme(k) testId=`theme-${k}`
@@ -1191,15 +1236,15 @@ component App
                           if globeTheme == k
                             view width=8 height=8 border-radius=4 background-color="brand" aria-hidden=true
                         column gap=2 align-items="flex-start" width="100%"
-                          text themeName(k) font-size="0.9375rem" font-weight=600 color="ink" text-align="start"
-                          text themeSub(k) font-size="0.75rem" color="muted" text-align="start" line-height=1.3
+                          text themeName(k) class=CardTitle text-align="start"
+                          text themeSub(k) class=CardDescription text-align="start"
               column gap=10
-                text t("sheet-prefs") font-size="0.75rem" font-weight=600 color="muted"
+                text t("sheet-prefs") class=SectionLabel role="heading" aria-level=3
                 button id="toggle-static" role="switch" aria-checked=tuningStatic -exact-press-scale=0.98 press=toggleTuningStatic testId="toggle-static" appearance="none" padding=0 border-radius=16 background-color="transparent" width="100%"
                   row width="100%" box-sizing="border-box" flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding="12px 14px" border-radius=16 background-color="panel"
                     column gap=2 align-items="flex-start" flex=1 min-width=0
-                      text t("pref-static-title") font-size="0.9375rem" font-weight=600 color="ink" text-align="start"
-                      text t("pref-static-sub") font-size="0.75rem" color="muted" text-align="start" line-height=1.35
+                      text t("pref-static-title") class=CardTitle text-align="start"
+                      text t("pref-static-sub") class=CardDescription text-align="start"
                     view min-height=28 padding="0 12px" border-radius=14 display="flex" align-items="center" justify-content="center" flex-shrink=0
                       background-color=(tuningStatic ? "ink" : "chipBg")
                       text (tuningStatic ? t("pref-on") : t("pref-off")) font-size="0.75rem" font-weight=600 color=(tuningStatic ? "paper" : "muted")
@@ -1223,6 +1268,21 @@ component TabContent
         width="100%" background-color="paper" padding-top="var(--exact-safe-area-inset-top)"
         children
 
+component PageHeader
+  props
+    label: string
+    wide: bool
+    titleId: string
+    headerId: string
+  slot
+  view
+    row align-items="center" justify-content="space-between" gap=8 width="100%" min-height=64 flex-shrink=0 box-sizing="border-box"
+      max-width=(wide ? 1200 : "100%") margin=(wide ? "0 auto" : "0")
+      padding=(wide ? "18px 32px 8px" : "4px 22px") testId=headerId
+      text label role="heading" aria-level=1 testId=titleId max-width="62%" min-width=0
+        font-size=(wide ? "min(-exact-title2, 24px)" : "min(-exact-title3, 21px)") font-weight=700 line-height=1.2 color="ink"
+      children
+
 component BookStationDetails
   props
     station: Station
@@ -1239,7 +1299,7 @@ component BookStationDetails
         text station.name font-size="1rem" font-weight=600 color="ink" width="100%" text-align="start" line-clamp=1 text-overflow="ellipsis" overflow="hidden"
           testId=(history ? `recent-name-${station.id}` : `station-name-${station.id}`)
         if subtitle != ""
-          text subtitle font-size="0.8125rem" color="muted" width="100%" text-align="start" line-clamp=1 text-overflow="ellipsis" overflow="hidden"
+          text subtitle class=Metadata width="100%" text-align="start" line-clamp=1 text-overflow="ellipsis" overflow="hidden"
         if status != ""
           row align-items="center" gap=6
             if live

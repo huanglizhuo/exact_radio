@@ -1,10 +1,10 @@
-# 漫游电台 · Roam Radio
+# <img src="site/media/app-icon.webp" width="64" height="64" align="absmiddle" alt=""> 漫游电台 · Roam Radio
 
 点「随便听听」，地球会在搜台时旋转，停稳后标出电台所在的国家。也可以先选地区或风格，再从那里开始听。[打开在线版](https://radio.clothpath.com/app) · [应用官网](https://radio.clothpath.com/)
 
 ## 应用截图
 
-以下截图来自 iPhone 模拟器。收听页和收藏页使用浅色外观，足迹页使用深色外观。
+以下截图来自 iPhone 18 Pro Max 模拟器，展示晴空仪和示例电台记录。收听页和收藏页使用浅色外观，足迹页使用深色外观。
 
 <table>
   <tr>
@@ -13,7 +13,7 @@
     <th scope="col">电台簿 · 足迹</th>
   </tr>
   <tr>
-    <td><img src="site/media/ios-radio.webp" width="240" alt="地球标出德国，正在播放 hr1 Osthessen，下方可收藏、换台或暂停"></td>
+    <td><img src="site/media/ios-radio.webp" width="240" alt="晴空仪标出瑞士电台 Radio Zürisee 的位置，下方显示电台名称、经纬度和播放控件"></td>
     <td><img src="site/media/ios-favorites.webp" width="240" alt="收藏列表展示电台的国旗、名称和风格，右侧红心可取消收藏"></td>
     <td><img src="site/media/ios-history.webp" width="240" alt="深色外观下的足迹按今天和昨天分组，显示各电台的收听时间"></td>
   </tr>
@@ -40,9 +40,11 @@ bun exact.mjs web          # 浏览器开发循环
 bun exact.mjs test web     # 交互测试
 bun test tests/            # 电台数据与地球动画回归测试
 bun exact.mjs mac --run    # macOS 原生
-bun exact.mjs ios --run    # iOS 模拟器
-bun exact.mjs android --run # Android 设备或模拟器
+EXACT=$(python3 ../scripts/mobile-sdk.py) bun exact.mjs ios --run     # iOS 模拟器
+bun run android --run # Android 设备或模拟器
 ```
+
+使用项目固定的移动 SDK 时，Android 本地开发包使用 `com.clothpath.airwave.debug`，桌面名称带 `Debug`。它与 Google Play 正式版可并排安装，收藏和设置各自独立。
 
 ## 平台与播放
 

@@ -17,7 +17,10 @@ ANDROID = ROOT / "scripts/patches/android-radio"
 def prepare():
     cache = ROOT / ".extern"
     cache.mkdir(exist_ok=True)
-    inputs = [PATCH, ANDROID / "Secrets.kt", ANDROID / "Presence.kt"]
+    patches = [PATCH, PATCH.with_name("mobile-app-names.patch"), PATCH.with_name("android-debug-default.patch")]
+    names_module = PATCH.with_name("mobile-app-names.mjs")
+    kotlin_files = [ANDROID / "Secrets.kt", ANDROID / "Presence.kt"]
+    inputs = [*patches, names_module, *kotlin_files]
     digest = hashlib.sha256(b"\0".join(f.read_bytes() for f in inputs)).hexdigest()[:16]
     sdk = cache / f"exact-mobile-{REVISION[:10]}-{digest}"
     if sdk.is_dir():
@@ -33,10 +36,11 @@ def prepare():
         stage = Path(scratch) / "sdk"
         subprocess.run(["git", "init", "-q", stage], check=True)
         for args in (["fetch", "-q", "--depth=1", str(source), REVISION],
-                     ["checkout", "-q", "--detach", "FETCH_HEAD"], ["apply", str(PATCH)]):
+                     ["checkout", "-q", "--detach", "FETCH_HEAD"], ["apply", *map(str, patches)]):
             subprocess.run(["git", "-C", stage, *args], check=True)
         java = stage / "host/android/canvas/src/main/java/dev/exact/canvas"
-        for source_file in inputs[1:]:
+        shutil.copyfile(names_module, stage / "scripts" / names_module.name)
+        for source_file in kotlin_files:
             shutil.copyfile(source_file, java / source_file.name)
         subprocess.run(["bun", "install", "--frozen-lockfile"], cwd=stage,
                        stdout=sys.stderr, check=True)

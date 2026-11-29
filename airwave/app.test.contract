@@ -128,6 +128,8 @@ test "the two destinations open the station book on favorites and retain the in-
   expect text "tab-radio" == "收听"
   expect text "tab-library" == "电台簿"
   expect tree missing "tab-history"
+  expect layout "radio-header" height >= 63
+  expect layout "radio-header" height <= 66.5
   tap "tab-library"
   expect tree has "feed-favorites"
   expect tree missing "feed-history"
@@ -563,3 +565,30 @@ test "empty book sections switch only when their tab is pressed" on web
   tap "book-favorites"
   expect tree has "feed-favorites"
   expect state cur.name == "library"
+
+test "instrument selection changes the controls on the radio face" on web, ios, macos, linux, windows
+  clock settle
+  tap "open-settings"
+  tap "theme-pure"
+  tap "settings-close"
+  expect state globeTheme == "pure"
+  expect tree missing "lon-drum"
+  tap "open-settings"
+  tap "theme-soyuz"
+  tap "settings-close"
+  expect state globeTheme == "soyuz"
+  expect tree has "lon-drum"
+  expect tree has "lat-drum"
+
+test "Android sends the chosen instrument to the accelerated dial" on android
+  clock settle
+  tap "open-settings"
+  tap "theme-pure"
+  tap "settings-close"
+  expect state globeTheme == "pure"
+  expect tree has "android-dial"
+  tap "open-settings"
+  tap "theme-soyuz"
+  tap "settings-close"
+  expect state globeTheme == "soyuz"
+  expect tree has "android-dial"
