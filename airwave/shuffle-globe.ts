@@ -133,7 +133,8 @@ const night = {
 };
 
 export function drawShuffleGlobe(
-  [searching, stationId, stationLat, stationLon, precise, cc, country, still, dark]: SurfaceMap['shuffleGlobe'],
+  [searching, stationId, stationLat, stationLon, precise, cc, country, still, dark,
+    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0]: SurfaceMap['shuffleGlobe'],
   ctx: Ctx2D, frame: Frame): boolean {
   const { width, height } = frame;
   const cx = width / 2, cy = height / 2;
@@ -143,7 +144,7 @@ export function drawShuffleGlobe(
   const marker = precise ? [stationLat, stationLon] : capitalCoordinates[cc];
   const cameraMoving = camera.update({ time: frame.time, radius: r,
     mounted: frame.cause === 'mount', searching, still, stationId, destination: marker ?? countryViews[cc],
-    dragX: 0, dragY: 0, held: false, release: 0, vx: 0, vy: 0 });
+    dragX, dragY, held, release, vx, vy });
   const code = !searching && stationId ? cc : '';
   const shape = countryShapes[code];
   if (code !== selectedCode) {

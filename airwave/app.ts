@@ -459,5 +459,5 @@ const sources: Sources = {
 export const answer: Answer = (source, args, store, storage, native) =>
   sources[source](args, store, storage, native);
 
-export const surfaces = { shuffleGlobe: 9 };
+export const surfaces = { shuffleGlobe: 15 };
 export const draw: Draw = (_surface, args, ctx, frame) => drawShuffleGlobe(args, ctx, frame);

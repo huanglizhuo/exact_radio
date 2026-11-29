@@ -69,5 +69,14 @@
   "book-places": "{n} 个国家和地区",
   "book-today": "今天",
   "book-yesterday": "昨天",
-  "book-earlier": "更早"
+  "book-earlier": "更早",
+  "standby-sub": "轻点「随便听听」，听见此刻世界另一端的声音",
+  "tuning-sub": "正在搜寻全球直播信号…",
+  "shortcut-hint": "空格 播放/暂停 · → 换一台",
+  "volume-aria": "音量",
+  "mute-aria": "静音",
+  "unmute-aria": "取消静音",
+  "foot-summary-title": "漫游足迹",
+  "foot-summary-body": "已漫游 {countries} 个国家和地区 · 收听 {stations} 个电台",
+  "foot-summary-one": "已漫游 1 个国家或地区 · 收听 {stations} 个电台"
 }

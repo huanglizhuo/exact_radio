@@ -69,5 +69,14 @@
   "book-places": "{n} countries & regions",
   "book-today": "Today",
   "book-yesterday": "Yesterday",
-  "book-earlier": "Earlier"
+  "book-earlier": "Earlier",
+  "standby-sub": "Tap Shuffle to hear what's on the air across the globe",
+  "tuning-sub": "Scanning live signals around the world…",
+  "shortcut-hint": "Space Play/Pause · → Next",
+  "volume-aria": "Volume",
+  "mute-aria": "Mute",
+  "unmute-aria": "Unmute",
+  "foot-summary-title": "World Footprint",
+  "foot-summary-body": "{countries} countries & regions · {stations} stations heard",
+  "foot-summary-one": "1 country or region · {stations} stations heard"
 }
