@@ -89,12 +89,9 @@ jobs:
       - name: Get short-lived Play publishing token
         if: steps.meta.outputs.run_android == 'true' && (steps.meta.outputs.operation == 'upload' || steps.meta.outputs.operation == 'publish-apk' || steps.meta.outputs.operation == 'submit')
         id: play
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
-        with:
-          credentials_json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          create_credentials_file: false
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: /opt/homebrew/bin/python3 scripts/play-token.py
 
       - name: Download Google Play-signed Universal APK and publish GitHub Release
         if: steps.meta.outputs.run_android == 'true' && (steps.meta.outputs.operation == 'upload' || steps.meta.outputs.operation == 'publish-apk')
