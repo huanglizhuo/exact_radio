@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 
 PACKAGE = "com.clothpath.airwave"
-API_ROOT = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}/generatedapks"
+API_ROOT = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}/generatedApks"
 token = os.environ["PLAY_ACCESS_TOKEN"]
 code = os.environ["EXACT_BUILD_NUMBER"]
 output = pathlib.Path(os.environ.get("APK_OUTPUT", "airwave/target/store/RoamRadio.apk"))
