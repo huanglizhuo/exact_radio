@@ -1,5 +1,4 @@
 diff --git a/host/apple/build.mjs b/host/apple/build.mjs
-index 3a9108a4..3b557223 100644
 --- a/host/apple/build.mjs
 +++ b/host/apple/build.mjs
 @@ -396,6 +396,7 @@ export const infoPlist = (app, device = false, { executable = appleExecutableNam
@@ -11,14 +10,13 @@ index 3a9108a4..3b557223 100644
      CFBundleIdentifier: id,
      CFBundleName: name,
 diff --git a/js/src/crypto_subtle.rs b/js/src/crypto_subtle.rs
-index 17a20ce7..5518793d 100644
 --- a/js/src/crypto_subtle.rs
 +++ b/js/src/crypto_subtle.rs
 @@ -7,6 +7,7 @@
  use std::num::NonZeroU32;
 
  use exact_data::crypto::{base64url, unbase64url, EcKey, Sha};
-+#[cfg(not(target_os = "ios"))]
++#[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
  use ring::aead::{self, Aad, LessSafeKey, Nonce, UnboundKey};
  use ring::hkdf::{self, KeyType};
  use ring::hmac;
@@ -26,7 +24,7 @@ index 17a20ce7..5518793d 100644
          bytes: Vec<u8>,
          extractable: bool,
      },
-+    #[cfg(not(target_os = "ios"))]
++    #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
      AesGcm {
          bytes: Vec<u8>,
          extractable: bool,
@@ -34,10 +32,10 @@ index 17a20ce7..5518793d 100644
          18 => op_export(state, a),
          19 => op_sign(state, a, data),
          20 => op_verify(state, a, data),
-+        #[cfg(not(target_os = "ios"))]
++        #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
          21 => op_cipher(state, a, data),
-+        #[cfg(target_os = "ios")]
-+        21 => Err("NotSupportedError: encryption is unavailable in this iOS build".into()),
++        #[cfg(any(target_os = "ios", target_os = "android", target_os = "macos"))]
++        21 => Err("NotSupportedError: WebCrypto encryption is unavailable in this radio build".into()),
          22 => op_derive(state, a),
          _ => Err(format!("__exact_bytes: no subtle op {op}")),
      }
@@ -45,7 +43,7 @@ index 17a20ce7..5518793d 100644
              )?;
              Ok(serde_json::json!({"handle": handle, "length": bits}).to_string())
          }
-+        #[cfg(not(target_os = "ios"))]
++        #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
          "AES-GCM" => {
              let bits = v["length"].as_u64().unwrap_or(0) as usize;
              if bits != 128 && bits != 256 {
@@ -53,7 +51,7 @@ index 17a20ce7..5518793d 100644
              )?;
              Ok(serde_json::json!({"handle": handle, "length": length}).to_string())
          }
-+        #[cfg(not(target_os = "ios"))]
++        #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
          "AES-GCM" => {
              let bytes = match format {
                  "raw" => data.to_vec(),
@@ -61,7 +59,7 @@ index 17a20ce7..5518793d 100644
                  other => Err(format!("NotSupportedError: HMAC exportKey format {other}")),
              }
          }
-+        #[cfg(not(target_os = "ios"))]
++        #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
          NativeKey::AesGcm { bytes, extractable } => {
              if !extractable {
                  return Err("InvalidAccessError: exportKey: the key is not extractable".into());
@@ -69,7 +67,7 @@ index 17a20ce7..5518793d 100644
      Ok(if ok { "1" } else { "0" }.into())
  }
 
-+#[cfg(not(target_os = "ios"))]
++#[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
  fn op_cipher(state: &HostState, spec: &str, data: &[u8]) -> Result<String, String> {
      let v: serde_json::Value = serde_json::from_str(spec).map_err(|e| format!("DataError: {e}"))?;
      let handle = v["handle"]
@@ -77,7 +75,7 @@ index 17a20ce7..5518793d 100644
              )?;
              Ok(serde_json::json!({"handle": h, "length": length}).to_string())
          }
-+        #[cfg(not(target_os = "ios"))]
++        #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
          "AES-GCM" => {
              if derived.len() != 16 && derived.len() != 32 {
                  return Err(format!(

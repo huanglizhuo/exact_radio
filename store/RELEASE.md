@@ -16,7 +16,19 @@
 
 ### iOS 加密声明与验包
 
-`scripts/store-build.sh ios` 使用项目锁定的 Exact 提交，在独立的 SDK 副本中裁掉 iOS 的 AES-GCM 并生成发行声明。打包后会校验 IPA 签名，对照每个 Mach-O 的 UUID 检查调试符号，并确认 Info.plist 中的 `ITSAppUsesNonExemptEncryption` 为 false。升级 SDK 或增加加密功能时，应同时复核补丁、符号检查和声明。用同一 SDK 在模拟器复测时，可从 `airwave/` 执行 `export EXACT="$(python3 ../scripts/ios-sdk.py)"`，再运行 `bun exact.mjs ios --release --sim <UDID>`。
+`scripts/store-build.sh ios` 使用项目锁定的 Exact 提交，在独立的 SDK 副本中裁掉 iOS 的 AES-GCM 并生成发行声明。打包后会校验 IPA 签名，对照每个 Mach-O 的 UUID 检查调试符号，并确认 Info.plist 中的 `ITSAppUsesNonExemptEncryption` 为 false。升级 SDK 或增加加密功能时，应同时复核补丁、符号检查和声明。用同一 SDK 在模拟器复测时，可从 `airwave/` 执行 `export EXACT="$(python3 ../scripts/mobile-sdk.py)"`，再运行 `bun exact.mjs ios --release --sim <UDID>`。
+
+### Android 加密与验包
+
+`scripts/store-build.sh android` 使用同一份锁定的移动端 SDK。Android 发行包裁掉了应用可调用的 WebCrypto AES-GCM 实现和本应用用不到的 Android 凭据保险库。构建会检查 AAB 中各 ABI 的原生库以及所有主模块 DEX。也可以对待测 APK 执行 `python3 scripts/verify-android-encryption.py <apk>`。
+
+Android 版使用随机数选台。访问电台目录所用的 HTTPS 客户端包含 rustls 和 ring，TLS 可以协商 AES-GCM。向审核方说明用途时应包括标准传输加密；美国出口合规声明还需结合产品主要功能、分发地区以及适用的出口分类判断。参见 [Google Play 出口合规说明](https://support.google.com/googleplay/android-developer/answer/113770) 和 [BIS 对主要功能的判断说明](https://www.bis.gov/learn-support/encryption-controls/5a002-a.1-a.5)。
+
+### Mac App Store
+
+在 Store release 选择 `macos` 可构建、上传或提交指定版本。Mac 商店包使用同一 App Store Connect 记录。中英文 Mac 实机窗口截图在 `media/mac/`。商店包单独关闭 OTA，签入 App Sandbox 和客户端网络权限，随自带的 dSYM 检查应用及播放器原生库，随后使用 Mac App Store 安装器证书签署 PKG。runner 需在本机签名目录保存该包名的 `mac-appstore.provisionprofile`，并在钥匙串安装其对应的应用分发身份及同团队的安装器身份。
+
+随机选台和读取旧收藏、足迹、上次收听时，都检查 SomaFM 的名称及域名。该过滤不代表目录内其他电台授予了分发许可。Radio France 的 FIP 直播源仍可被选中，其条款对第三方应用系统性收录节目有书面许可要求。[Radio France 使用条款](https://www.radiofrance.com/conditions-generales-dutilisation-des-sites-de-radio-france)
 
 ## 签名和账号
 

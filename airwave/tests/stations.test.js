@@ -65,3 +65,30 @@ test('cold start restores only the newest valid station and the ordered saved ID
   expect(ids).toEqual(['second', 'first']);
   expect(ids).toEqual(full.map(s => s.id));
 });
+
+test('SomaFM aliases and backup streams cannot enter a shuffle, favorites, history or restore', async () => {
+  const stations = [
+    { id: 'name', name: 'Soma FM - Groove Salad', stream: 'https://relay.example/one' },
+    { id: 'resolved', name: 'Groove Salad', stream: 'https://ice6.somafm.com:443/two' },
+    { id: 'backup', name: 'A relay', stream: 'https://relay.example/three', fallback: 'https://somafm.com/three.pls' },
+    { id: 'ok', name: 'Local Radio', stream: 'https://somafm.com.example/four' },
+  ];
+  const read = values => ({ fs: { readFile: async () => new TextEncoder().encode(JSON.stringify(values)) } });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(stations.map(s => ({
+    stationuuid: s.id, name: s.name, url: s.fallback || s.stream, url_resolved: s.stream,
+  })));
+  try {
+    const [pick] = await answer('shuffleStation', [3, [], 'classical', [], false]);
+    expect(pick.station?.id).toBe('ok');
+    const [remaining] = await answer('shuffleStation', [4, [], 'classical', ['ok'], false]);
+    expect(remaining.station).toBeNull();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const history = [stations[0], ...stations.slice(1).map(station => ({ station, at: 1000 }))];
+  expect(await answer('loadFavoriteIds', [], {}, read(stations))).toEqual(['ok']);
+  expect((await answer('loadFavorites', [false], {}, read(stations))).map(s => s.id)).toEqual(['ok']);
+  expect((await answer('footprint', [false, 0], {}, read(history))).stationCount).toBe(1);
+  expect((await answer('lastStation', [false], {}, read(history))).map(s => s.id)).toEqual(['ok']);
+});

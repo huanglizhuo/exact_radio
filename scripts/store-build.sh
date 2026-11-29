@@ -8,9 +8,10 @@ cd "$(dirname "$0")/../airwave"
 export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
 credentials="$HOME/Library/Application Support/clothpath/airwave-release"
 case "${1:-}" in
+  ios|android|macos) EXACT=$(python3 ../scripts/mobile-sdk.py); export EXACT ;;
+esac
+case "${1:-}" in
   ios)
-    EXACT=$(python3 ../scripts/ios-sdk.py)
-    export EXACT
     export EXACT_PROFILE="$credentials/appstore.mobileprovision"
     EXACT_IDENTITY=$(cat "$credentials/ios-identity")
     export EXACT_IDENTITY
@@ -25,6 +26,8 @@ case "${1:-}" in
     EXACT_KEYSTORE_PASSWORD=$(cat "$credentials/upload.password")
     export EXACT_KEYSTORE_PASSWORD EXACT_KEY_PASSWORD="$EXACT_KEYSTORE_PASSWORD"
     bun exact.mjs android --bundle
+    python3 ../scripts/verify-android-encryption.py target/android/app/outputs/bundle/release/app-release.aab
     ;;
-  *) echo 'Specify ios or android' >&2; exit 2 ;;
+  macos) python3 ../scripts/store-build-macos.py ;;
+  *) echo 'Specify ios, macos or android' >&2; exit 2 ;;
 esac

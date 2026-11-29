@@ -169,6 +169,11 @@ function hostOf(url: string): string {
   return match ? match[1].replace(/^www\./i, '') : '';
 }
 
+function isSomaStation(name: string, ...addresses: string[]): boolean {
+  if (/\bsoma[\s._-]*fm\b/i.test(name)) return true;
+  return addresses.some(address => /(?:^|\.)somafm\.com\.?(:\d+)?$/i.test(hostOf(address.trim()).split('@').pop() ?? ''));
+}
+
 // Names arrive with padding, with the genre glued on (`0R - Piano Lounge || Jazz,Piano`),
 // and sometimes empty — the index is crowd-sourced.
 function cleanName(raw: string, fallback: string): string {
@@ -237,6 +242,7 @@ function toCandidates(rows: unknown[]): Candidate[] {
     const fallback = asString(row.url);
     const stream = asString(row.url_resolved) || fallback;
     if (!id || seen.has(id) || !/^https:\/\//i.test(stream) || asNumber(row.hls) !== 0 || PLAYLIST.test(stream)) continue;
+    if (isSomaStation(asString(row.name), stream, fallback, asString(row.homepage), asString(row.favicon))) continue;
     seen.add(id);
     pool.push({
       id, stream, fallback, name: asString(row.name), favicon: asString(row.favicon),
@@ -287,7 +293,8 @@ async function readJson<T>(storage: Storage, path: string, keep: (value: unknown
 function isStoredStation(value: unknown): value is Record<string, unknown> & Pick<Station, 'id' | 'name' | 'stream'> {
   if (!value || typeof value !== 'object') return false;
   const row = value as Record<string, unknown>;
-  return typeof row.id === 'string' && typeof row.name === 'string' && typeof row.stream === 'string';
+  return typeof row.id === 'string' && typeof row.name === 'string' && typeof row.stream === 'string'
+    && !isSomaStation(row.name, row.stream, asString(row.fallback), asString(row.favicon));
 }
 
 // Old saves may predate a field; everything is repaired on read.

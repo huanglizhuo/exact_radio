@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare the app's pinned iOS SDK without editing the shared Exact checkout."""
+"""Prepare the app's pinned mobile SDK without editing the shared Exact checkout."""
 import hashlib
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -9,14 +10,16 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "b7af379e0bdb660043052f79465df680f1cb1f98"
-PATCH = ROOT / "scripts/patches/exact-ios-no-aes.patch"
+PATCH = ROOT / "scripts/patches/exact-mobile-no-app-aes.patch"
+ANDROID = ROOT / "scripts/patches/android-radio"
 
 
 def prepare():
     cache = ROOT / ".extern"
     cache.mkdir(exist_ok=True)
-    digest = hashlib.sha256(PATCH.read_bytes()).hexdigest()[:16]
-    sdk = cache / f"exact-ios-{REVISION[:10]}-{digest}"
+    inputs = [PATCH, ANDROID / "Secrets.kt", ANDROID / "Presence.kt"]
+    digest = hashlib.sha256(b"\0".join(f.read_bytes() for f in inputs)).hexdigest()[:16]
+    sdk = cache / f"exact-mobile-{REVISION[:10]}-{digest}"
     if sdk.is_dir():
         return sdk
 
@@ -32,6 +35,9 @@ def prepare():
         for args in (["fetch", "-q", "--depth=1", str(source), REVISION],
                      ["checkout", "-q", "--detach", "FETCH_HEAD"], ["apply", str(PATCH)]):
             subprocess.run(["git", "-C", stage, *args], check=True)
+        java = stage / "host/android/canvas/src/main/java/dev/exact/canvas"
+        for source_file in inputs[1:]:
+            shutil.copyfile(source_file, java / source_file.name)
         subprocess.run(["bun", "install", "--frozen-lockfile"], cwd=stage,
                        stdout=sys.stderr, check=True)
         try:

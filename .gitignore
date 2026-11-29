@@ -34,9 +34,12 @@ origin/
 *.jks
 *.keystore
 *.mobileprovision
+*.provisionprofile
+__pycache__/
 *service-account*.json
 *service_account*.json
 play-publisher.json
 *.ipa
 *.aab
+*.pkg
 .cloudflare/

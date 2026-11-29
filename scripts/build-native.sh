@@ -15,10 +15,11 @@ source ../.tools/env.sh
 # of the "prod" stream; a binary rebuilt after releases exist can instead pass
 # EXACT_UPDATE_RECEIPT=<origin>/.exact/prod/<compat>/releases/<release>.json.
 case "$TARGET" in
+  ios|android) EXACT=$(python3 ../scripts/mobile-sdk.py); export EXACT ;;
+esac
+case "$TARGET" in
   mac)    EXACT_UPDATE_GENESIS=1 bun exact.mjs mac --release ;;
-  ios)    EXACT=$(python3 ../scripts/ios-sdk.py)
-          export EXACT
-          EXACT_UPDATE_GENESIS=1 bun exact.mjs ios --release ;;
+  ios)    EXACT_UPDATE_GENESIS=1 bun exact.mjs ios --release ;;
   android) JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
            EXACT_UPDATE_TRUST=production EXACT_UPDATE_GENESIS=1 \
            bun exact.mjs android --release ;;
