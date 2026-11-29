@@ -271,6 +271,8 @@ component App
   derive curTagline = match current { case some(s) => s.tagline, case none => "" }
   derive curArtwork = match current { case some(s) => s.favicon, case none => "" }
   derive curStream = match current { case some(s) => (triedFallback and s.fallback != "" ? s.fallback : s.stream), case none => "" }
+  // Android must paint the enabled face and glyph in the same frame as the media update.
+  derive animatePlayButton = not still and page.platform != "android"
   derive playing = wantPlay and status == "playing"
   derive buffering = wantPlay and status == "loading" and not tuning
   derive showStation = hasCurrent and confirmedId == currentId and not tuning and not autoPending
@@ -284,12 +286,11 @@ component App
   derive globeLon = match globeStation { case some(s) => s.lon, case none => 0 }
   derive globeHasCoord = match globeStation { case some(s) => s.hasCoordinates, case none => false }
   derive globeCc = match globeStation { case some(s) => s.countryCode, case none => "" }
-  derive globeCountry = match globeStation { case some(s) => s.country, case none => "" }
   derive anySheetOpen = sheetOpen or settingsOpen
   derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not anySheetOpen
   derive androidGlobe = page.platform == "android"
   derive dialAiming = globeAiming or (aimMode and (tuning or autoPending))
-  derive dialFrame = (androidGlobe ? `globe|${globeSearching}|${encodeURIComponent(globeId)}|${globeLat}|${globeLon}|${globeHasCoord}|${globeCc}|${still or not radioVisible}|${media.prefersColorScheme == "dark"}|${dialAiming}|${isZh}|${globeTheme}|${nav.tab == "radio" and page.visibilityState != "hidden"}|${scanning and not aimMode}` : "")
+  derive dialFrame = (androidGlobe ? `globe|${globeSearching}|${encodeURIComponent(globeId)}|${globeLat}|${globeLon}|${globeHasCoord}|${globeCc}|${still or not radioVisible}|${media.prefersColorScheme == "dark"}|${dialAiming}|${globeTheme}|${nav.tab == "radio" and page.visibilityState != "hidden"}|${scanning and not aimMode}` : "")
   task syncAndroidDial when androidGlobe key=dialFrame
     after(1, sendDialFrame)
   action sendDialFrame
@@ -949,7 +950,7 @@ component App
                             if androidGlobe
                               iframe id="android-dial" testId="android-dial" src="/assets/android-globe.html" load=sendDialFrame message=receiveDialFrame position="absolute" inset=0 width="100%" height="100%" border-width=0
                             else
-                              canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, globeCountry, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, dialAiming, isZh, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                              canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, dialAiming, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
                               view position="absolute" inset=0 touch-action="none" pan=dragGlobe panrelease=releaseGlobe
                               if globeTheme != "pure"
                                 view position="absolute" top=0 left="14%" right="14%" height="15%" touch-action="none" pan=dragLon panrelease=releaseLon testId="lon-drum" aria-hidden=true
@@ -1027,16 +1028,16 @@ component App
                                   aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(scanning ? 0.65 : 1)
                                   view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
                                     background-color=(scanning ? "chipBg" : "ink")
-                                    transition=(still ? "none" : "background-color 180ms ease")
+                                    transition=(animatePlayButton ? "background-color 180ms ease" : "none")
                                     if scanning
                                       view testId="play-busy" opacity=0.36 animation=(still ? "none" : "pulse 1s ease-in-out infinite alternate") aria-hidden=true
                                         view width=14 height=17 margin-left=3 background-color="ink" clip-path="polygon(0 0,100% 50%,0 100%)"
                                     else if wantPlay
-                                      row gap=5 animation=(still ? "none" : "iconIn 180ms ease both")
+                                      row gap=5 animation=(animatePlayButton ? "iconIn 180ms ease both" : "none")
                                         view width=4.5 height=17 border-radius=1.5 background-color="paper"
                                         view width=4.5 height=17 border-radius=1.5 background-color="paper"
                                     else
-                                      view width=16 height=19 margin-left=4 background-color="paper" animation=(still ? "none" : "iconIn 180ms ease both")
+                                      view width=16 height=19 margin-left=4 background-color="paper" animation=(animatePlayButton ? "iconIn 180ms ease both" : "none")
                                         clip-path="polygon(0 0,100% 50%,0 100%)"
                                 button -exact-press-scale=0.95 press=tune disabled=shuffleLocked testId="shuffle" appearance="none" padding=0 background-color="transparent" aria-label=t("shuffle-aria") aria-keyshortcuts="ArrowRight" opacity=(shuffleLocked ? 0.55 : 1)
                                   view width=50 height=50 border-radius=25 display="flex" align-items="center" justify-content="center"

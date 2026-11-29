@@ -9,7 +9,7 @@ const ctx = canvas.getContext('2d')!;
 const post = (message: string) => window.parent.postMessage(message, '*');
 interface Dial {
   searching: boolean; station: string; lat: number; lon: number; precise: boolean; cc: string;
-  still: boolean; dark: boolean; aiming: boolean; zh: boolean; theme: string; visible: boolean; locked: boolean;
+  still: boolean; dark: boolean; aiming: boolean; theme: string; visible: boolean; locked: boolean;
 }
 let dial: Dial | undefined;
 const pan = { x: 0, y: 0, vx: 0, vy: 0, release: 0 };
@@ -36,8 +36,8 @@ function paint(time: number) {
   const aiming = dial.aiming || !!releaseToken || (gesture?.distance ?? 0) > 8;
   const cause = mounted ? 'mount' : 'frame';
   const animate = drawShuffleGlobe([
-    dial.searching, dial.station, dial.lat, dial.lon, dial.precise, dial.cc, '', dial.still, dial.dark,
-    pan.x, pan.y, !!gesture, pan.release, pan.vx, pan.vy, aiming, dial.zh, dial.theme,
+    dial.searching, dial.station, dial.lat, dial.lon, dial.precise, dial.cc, dial.still, dial.dark,
+    pan.x, pan.y, !!gesture, pan.release, pan.vx, pan.vy, aiming, dial.theme,
   ], ctx as unknown as Ctx2D,
     { time, mounted: 0, cause, causes: [cause], width, height, pixelWidth, pixelHeight, scale });
   mounted = false;
@@ -94,11 +94,11 @@ canvas.onpointerup = canvas.onpointercancel = finish;
 
 addEventListener('message', ({ data }) => {
   if (typeof data !== 'string' || !data.startsWith('globe|')) return;
-  const [, search, station, lat, lon, precise, cc, still, dark, aiming, zh, theme, shown, busy] = data.split('|');
+  const [, search, station, lat, lon, precise, cc, still, dark, aiming, theme, shown, busy] = data.split('|');
   dial = {
     searching: search === 'true', station: decodeURIComponent(station), lat: +lat, lon: +lon,
     precise: precise === 'true', cc, still: still === 'true', dark: dark === 'true',
-    aiming: aiming === 'true', zh: zh === 'true', theme, visible: shown === 'true', locked: busy === 'true',
+    aiming: aiming === 'true', theme, visible: shown === 'true', locked: busy === 'true',
   };
   document.documentElement.style.backgroundColor = dial.dark ? '#0d151d' : '#fafbfd';
   schedule();

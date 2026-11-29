@@ -3,7 +3,7 @@ import { answer, clearAimCache, draw } from '../app.ts';
 import { GlobeCamera } from '../globe-camera.ts';
 import { flagEmoji, locateAt } from '../globe-geo.ts';
 
-function render(cc, location, { searching = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount', theme = 'jewel' } = {}) {
+function render(cc, location, { searching = false, aiming = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount', theme = 'jewel' } = {}) {
   const labels = [], circles = [], fills = new Map(), strokes = [];
   let path = [];
   const ctx = {
@@ -19,7 +19,7 @@ function render(cc, location, { searching = false, stationId = 'station', dark =
     createLinearGradient: () => ({ addColorStop() {} }),
   };
   const [lat, lon] = location ?? [0, 0];
-  const moving = draw('shuffleGlobe', [searching, stationId, lat, lon, !!location, cc, '', still, dark, 0, 0, false, 0, 0, 0, false, true, theme], ctx,
+  const moving = draw('shuffleGlobe', [searching, stationId, lat, lon, !!location, cc, still, dark, 0, 0, false, 0, 0, 0, aiming, theme], ctx,
     { width: 200, height: 200, time, cause });
   return { moving, labels, circles, fills, strokes, land: fills.get(dark ? '#5c785c' : '#8eb173') };
 }
@@ -52,6 +52,15 @@ test('a station at zero coordinates gets a locator ring; searching shows the nav
   for (const screen of [render('ZZ'), render('AQ'), render('CN', null, { stationId: '' })]) {
     expect(screen.strokes.includes('#fff8ee')).toBe(false);
     expect(screen.labels).toEqual([]);
+  }
+});
+
+test('live and settled country badges use the flag and two-letter code on land and over the ocean', () => {
+  for (const [cc, coords, badge] of [['FR', [48.85, 2.35], '🇫🇷 FR'], ['PF', [0, -140], '🇵🇫 PF']]) {
+    // Start from a known camera position, including an ocean point near French Polynesia.
+    expect(render(cc, coords).labels).toEqual([badge]);
+    expect(render(cc, coords, { aiming: true }).labels).toEqual([badge]);
+    expect(render(cc, coords, { searching: true, cause: 'args' }).labels).toEqual([badge]);
   }
 });
 

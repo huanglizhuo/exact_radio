@@ -77,6 +77,22 @@ test "the tuner starts scanning and returns to idle"
   clock settle
   expect state toastOn == false
 
+test "Android restores the play button color in the frame that unlocks it" on android
+  prefer prefers-color-scheme light
+  answer fetch "https://de1.api.radio-browser.info" with 200 []
+  answer fetch "https://all.api.radio-browser.info" with 200 []
+  // An empty directory gives the busy-to-enabled transition a deterministic finish.
+  clock settle
+  tap "shuffle"
+  expect disabled "play-toggle"
+  expect sample "play-toggle" at 10 28 == "#edf3f7" within 3
+  clock data
+  clock +80
+  expect enabled "play-toggle"
+  expect tree missing "play-busy"
+  expect sample "play-toggle" at 10 28 == "#153447" within 3
+  expect sample "play-toggle" at 28 28 == "#fafbfd" within 3
+
 test "swiping the passive globe leaves playback alone" on web
   tap "shuffle-globe" drag 64 24 over 300
   expect state dialRev == 0

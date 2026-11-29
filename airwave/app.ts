@@ -622,5 +622,5 @@ function readDialRelease(message: string, release: string): [number, number] | u
   } catch { /* Ignore malformed frame messages. */ }
 }
 
-export const surfaces = { shuffleGlobe: 18 };
+export const surfaces = { shuffleGlobe: 16 };
 export const draw: Draw = (_surface, args, ctx, frame) => drawShuffleGlobe(args, ctx, frame);

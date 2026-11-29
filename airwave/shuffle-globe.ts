@@ -4,7 +4,7 @@ import atlas from './assets/country-atlas.json';
 import terrain from './assets/globe-terrain.json';
 import { GlobeCamera } from './globe-camera';
 import { computeGlobeLayout, drawCoordPill, drawGlobeSurround } from './globe-chrome';
-import { countryLabel, flagEmoji, locateQuick, warmGeo } from './globe-geo';
+import { flagEmoji, locateQuick, warmGeo } from './globe-geo';
 
 const rad = Math.PI / 180;
 type Vector = [number, number, number];
@@ -145,8 +145,8 @@ const night = {
 };
 
 export function drawShuffleGlobe(
-  [searching, stationId, stationLat, stationLon, precise, cc, country, still, dark,
-    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0, aiming = false, zh = true, theme = 'jewel']: SurfaceMap['shuffleGlobe'],
+  [searching, stationId, stationLat, stationLon, precise, cc, still, dark,
+    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0, aiming = false, theme = 'jewel']: SurfaceMap['shuffleGlobe'],
   ctx: Ctx2D, frame: Frame): boolean {
   const { width, height } = frame;
   const layout = computeGlobeLayout(width, height, theme);
@@ -164,7 +164,7 @@ export function drawShuffleGlobe(
   const selectedFill = shape ? getCountryFill(code) : [];
   if (!geoWarmed) {
     geoWarmed = true;
-    warmGeo(zh);
+    warmGeo();
   }
   const aimHit = navigating ? locateQuick(camera.latitude, camera.longitude) : undefined;
   const previewCode = aimHit?.exact ? aimHit.cc : '';
@@ -417,35 +417,11 @@ export function drawShuffleGlobe(
     }
   }
 
-  // 9. Live country badge during manual drag / auto-search.
-  if (navigating && aimHit && width > 96) {
-    const name = countryLabel(aimHit.cc, zh);
-    const badge = aimHit.exact
-      ? `${flagEmoji(aimHit.cc)} ${name}`
-      : zh ? `附近 · ${name}` : `Near · ${name}`;
-    ctx.font = '600 12px sans-serif';
-    const w = Math.min(r * 1.7, ctx.measureText(badge).width + 22);
-    const h = 24;
-    const tx = Math.max(cx - r + 4, Math.min(cx + r - w - 4, cx - w / 2));
-    const ty = Math.max(cy - r + 8, cy - r * 0.13 - h - 10);
-
-    ctx.beginPath(); ctx.roundRect(tx, ty + 2, w, h, 12);
-    ctx.fillStyle = palette.pillShadow; ctx.fill();
-    ctx.beginPath(); ctx.roundRect(tx, ty, w, h, 12);
-    ctx.fillStyle = palette.pillBg; ctx.fill();
-    ctx.strokeStyle = activeLock ? palette.reticle : palette.pillBorder;
-    ctx.lineWidth = activeLock ? 1.15 : 0.85;
-    ctx.stroke();
-    ctx.fillStyle = palette.pillText; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(badge, tx + w / 2, ty + h / 2, w - 12);
-  }
-
-  // 10. Settled station: delicate locator ring (no loud red ball) + country name pill on the globe.
   const showStation = Boolean(stationId && !navigating && front && camera.pinOpacity > 0);
+  const bounds = localBounds as Bounds | undefined;
+  const small = !bounds || Math.max(bounds.right - bounds.left, bounds.bottom - bounds.top) < 10;
   if (showStation) {
     ctx.globalAlpha = camera.pinOpacity;
-    const bounds = localBounds as Bounds | undefined;
-    const small = !bounds || Math.max(bounds.right - bounds.left, bounds.bottom - bounds.top) < 10;
     if (marker && (precise || small)) {
       // Subtle radio signal ripple wave.
       if (!still) {
@@ -469,29 +445,39 @@ export function drawShuffleGlobe(
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    const label = marker && /^[A-Z]{2}$/.test(cc) ? `${flagEmoji(cc)} ${cc}` : '';
-    if (!cameraMoving && label && width > 32) {
-      ctx.font = '600 12.5px sans-serif';
-      const w = Math.min(width - 8, ctx.measureText(label).width + 20);
+    ctx.globalAlpha = 1;
+  }
+
+  const badgeCode = navigating ? aimHit?.cc : cc;
+  const showBadge = navigating ? width > 96 : showStation && !cameraMoving && Boolean(marker) && width > 32;
+  if (showBadge && badgeCode && /^[A-Z]{2}$/.test(badgeCode)) {
+    const label = `${flagEmoji(badgeCode)} ${badgeCode}`;
+    const h = 23;
+    ctx.font = '600 12.5px sans-serif';
+    const w = Math.min(navigating ? r * 1.7 : width - 8, ctx.measureText(label).width + 20);
+    let tx: number, ty: number;
+    if (navigating) {
+      tx = Math.max(cx - r + 4, Math.min(cx + r - w - 4, cx - w / 2));
+      ty = Math.max(cy - r + 8, cy - r * 0.13 - h - 10);
+    } else {
       const limit = (v: number, max: number) => Math.max(3, Math.min(max, v));
       const right = !bounds || width - bounds.right >= bounds.left;
-      const edge = marker ? (right ? Math.max(px, bounds?.right ?? px) : Math.min(px, bounds?.left ?? px)) : cx;
+      const edge = right ? Math.max(px, bounds?.right ?? px) : Math.min(px, bounds?.left ?? px);
       const gap = small ? 20 : 10;
-      const tx = limit(right ? edge + gap : edge - gap - w, width - w - 3);
-      const ty = limit(marker ? py - (small ? 29 : 21) : cy + r - 24, height - 26);
-      if (marker && small) {
-        ctx.beginPath(); ctx.moveTo(px + (right ? 6 : -6), py - 3); ctx.lineTo(right ? tx : tx + w, ty + 11.5);
+      tx = limit(right ? edge + gap : edge - gap - w, width - w - 3);
+      ty = limit(py - (small ? 29 : 21), height - h - 3);
+      if (small) {
+        ctx.beginPath(); ctx.moveTo(px + (right ? 6 : -6), py - 3); ctx.lineTo(right ? tx : tx + w, ty + h / 2);
         ctx.strokeStyle = palette.leader; ctx.lineWidth = 1.1; ctx.stroke();
       }
-      ctx.beginPath(); ctx.roundRect(tx, ty + 2, w, 23, 11.5);
-      ctx.fillStyle = palette.pillShadow; ctx.fill();
-      ctx.beginPath(); ctx.roundRect(tx, ty, w, 23, 11.5);
-      ctx.fillStyle = palette.pillBg; ctx.fill();
-      ctx.strokeStyle = palette.pillBorder; ctx.lineWidth = 0.85; ctx.stroke();
-      ctx.fillStyle = palette.pillText; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, tx + w / 2, ty + 11.5, w - 10);
     }
-    ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.roundRect(tx, ty + 2, w, h, h / 2);
+    ctx.fillStyle = palette.pillShadow; ctx.fill();
+    ctx.beginPath(); ctx.roundRect(tx, ty, w, h, h / 2);
+    ctx.fillStyle = palette.pillBg; ctx.fill();
+    ctx.strokeStyle = palette.pillBorder; ctx.lineWidth = 0.85; ctx.stroke();
+    ctx.fillStyle = palette.pillText; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, tx + w / 2, ty + h / 2, w - 10);
   }
 
   return cameraMoving || (!still && Boolean(stationId || searching || aiming));

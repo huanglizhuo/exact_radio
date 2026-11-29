@@ -76,11 +76,10 @@ function getAnchors() {
   return list;
 }
 
-/** Pre-warm geometry boxes, anchors, and locale formatter at mount so the first drag never stalls. */
-export function warmGeo(zh: boolean) {
+/** Pre-warm geometry boxes and anchors at mount so the first drag never stalls. */
+export function warmGeo() {
   getBoxes();
   getAnchors();
-  countryLabel('US', zh);
 }
 
 function pointInRing(lon100: number, lat100: number, ring: number[]): boolean {
