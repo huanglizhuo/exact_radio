@@ -2,15 +2,11 @@
 forma roam-radio
 
 theme
-  sky = light-dark(#C6E9F7, #172F48)
-  skyEdge = light-dark(#9ECFE6, #203D59)
-  skyGlow = light-dark(#DFF5FB, #304C66)
-  skyBloom = light-dark(#F0FCFF, #385977)
-  paper = light-dark(#F2F9FB, #152A3C)
-  ink = light-dark(#173C52, #EDF6FC)
-  glassControl = light-dark(#EAF6FB, #314F66)
-  segment = light-dark(#FFFFFF, #415F76)
-  toastDark = light-dark(#203B4B, #0A1C2A)
+  paper = light-dark(#FAFBFD, #0D151D)
+  ink = light-dark(#153447, #EDF6FC)
+  glassControl = light-dark(#EDF2F6, #1A2836)
+  segment = light-dark(#FFFFFF, #2B3F52)
+  toastDark = light-dark(#1C3544, #0A1C2A)
   heartRed = light-dark(#CA4147, #FF858A)
   iconCream = #F4FAFD scheme=fixed
   amber = light-dark(#BD6336, #FFBA85)
@@ -19,9 +15,9 @@ theme
   brandInk = #261C18 scheme=fixed
   navAccent = light-dark(#1B6388, #AADCF8)
   lampIdle = light-dark(#617C89, #ABBECE)
-  chipBg = light-dark(#DEEBF0, #293F52)
-  chipText = light-dark(#36586A, #CEE0EC)
-  panel = light-dark(#EAF3F6, #1C3448)
-  dash = light-dark(#CDDFE6, #354E63)
+  chipBg = light-dark(#E6EEF3, #1D2D3D)
+  chipText = light-dark(#345567, #CEE0EC)
+  panel = light-dark(#F0F4F7, #15222F)
+  dash = light-dark(#CFDDE5, #2F4559)
   tabInactive = light-dark(#526B7B, #B5C7D5)
   muted = light-dark(#496878, #B4C8D6)

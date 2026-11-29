@@ -3,7 +3,8 @@
 // radio-browser is an open, non-commercial index of ~52k stations: no key, no account,
 // CORS open. Its house rules ask for an identifiable User-Agent and one `/json/url/{uuid}`
 // per play (which we send from `pushRecent`), and that clients never hard-code one server.
-import { drawShuffleGlobe } from './shuffle-globe';
+import { drawShuffleGlobe, getGlobeAim } from './shuffle-globe';
+import { countryLabel, locateAt, sphericalCos } from './globe-geo';
 import type { Answer, Draw, Result, Sources, Storage } from './app.contract.d.ts';
 
 const PRIMARY = 'https://de1.api.radio-browser.info';
@@ -12,6 +13,10 @@ const FAVORITES = 'app:/data/favorites.json';
 const RECENT = 'app:/data/recent.json';
 const RECENT_LIMIT = 80;
 const PREFS = 'app:/data/prefs.json';
+const BROKEN = 'app:/data/broken.json';
+const BROKEN_LIMIT = 300;
+const BROKEN_HARD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const BROKEN_SOFT_TTL_MS = 24 * 60 * 60 * 1000;
 const UA = 'RoamRadio/0.2 (Exact; radio-browser client)';
 
 export const grants = [
@@ -112,6 +117,61 @@ type Candidate = Pick<Station, 'id' | 'stream' | 'name' | 'country' | 'countryCo
   lon: unknown;
 };
 const pools = new Map<string, Candidate[]>();
+const AIM_CACHE_TTL_MS = 60_000;
+const aimCountryCache = new Map<string, { at: number; rows: Candidate[] }>();
+
+interface BrokenEntry {
+  id: string;
+  until: number;
+}
+
+const brokenCache = new WeakMap<object, BrokenEntry[]>();
+
+async function readBrokenEntries(storage: Storage | undefined, now: number): Promise<BrokenEntry[]> {
+  const fs = storage?.fs;
+  if (!fs) return [];
+  const cached = brokenCache.get(fs);
+  if (cached) {
+    const active = cached.filter((e) => e.until > now);
+    if (active.length !== cached.length) brokenCache.set(fs, active);
+    return active;
+  }
+  try {
+    const raw: unknown = JSON.parse(decoder.decode(await fs.readFile(BROKEN)));
+    if (!Array.isArray(raw)) {
+      brokenCache.set(fs, []);
+      return [];
+    }
+    const active: BrokenEntry[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      if (typeof r.id === 'string' && r.id && typeof r.until === 'number' && r.until > now) {
+        active.push({ id: r.id, until: r.until });
+      }
+    }
+    brokenCache.set(fs, active);
+    return active;
+  } catch {
+    brokenCache.set(fs, []);
+    return [];
+  }
+}
+
+async function writeBrokenEntries(storage: Storage | undefined, entries: BrokenEntry[]): Promise<void> {
+  if (!storage?.fs) return;
+  brokenCache.set(storage.fs, entries);
+  await writeJson(storage, BROKEN, entries);
+}
+
+async function readBrokenIds(storage: Storage | undefined, now = Date.now()): Promise<Set<string>> {
+  const entries = await readBrokenEntries(storage, now);
+  return new Set(entries.map((e) => e.id));
+}
+
+export function clearAimCache() {
+  aimCountryCache.clear();
+}
 
 function randomIndex(length: number): number {
   const buf = new Uint32Array(1);
@@ -335,9 +395,10 @@ const sources: Sources = {
     return visible;
   },
 
-  shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh]) => {
+  shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh], _store, storage) => {
     const codes = regionKeys.flatMap((k) => REGIONS[k] ?? []);
-    const excluded = new Set(exclude);
+    const excluded = new Set(exclude.filter(Boolean));
+    for (const id of await readBrokenIds(storage)) excluded.add(id);
     const tag = GENRES.has(genreKey) ? genreKey : '';
     // At most four requests: two regional genre draws, one wide, then one relaxed.
     // Without a genre, there are only three regional draws. Each budget covers both servers.
@@ -390,6 +451,74 @@ const sources: Sources = {
     }
   },
 
+  globeAimState: ([_tick, zh]) => {
+    const { lat, lon, moving } = getGlobeAim();
+    const hit = locateAt(lat, lon);
+    return { lat, lon, moving, cc: hit.cc, exact: hit.exact, label: countryLabel(hit.cc, zh) };
+  },
+
+  tuneAtLocation: async ([rev, lat, lon, genreKey, exclude, zh], _store, storage) => {
+    const excluded = new Set(exclude.filter(Boolean));
+    for (const id of await readBrokenIds(storage)) excluded.add(id);
+    const tag = GENRES.has(genreKey) ? genreKey : '';
+    const hit = locateAt(lat, lon);
+    // Strict deduplicated DAG order anchored to the original (lat, lon):
+    // aimed country first, then nearest neighbors by spherical distance so retries
+    // advance A -> B -> C monotonically and can never cycle A -> B -> A.
+    const targets = [...new Set([hit.cc, ...hit.fallbacks])];
+    const budgets = [5000, 3500, 3000, 2500, 2000, 2000, 1800, 1800];
+    let call = 0;
+    const now = Date.now();
+    const fetchCountry = async (cc: string, searchTag: string): Promise<Candidate[]> => {
+      const key = `${cc}|${searchTag}`;
+      const cached = aimCountryCache.get(key);
+      if (cached && now - cached.at < AIM_CACHE_TTL_MS) return cached.rows;
+      if (call >= budgets.length) return [];
+      let query = `hidebroken=true&is_https=true&order=votes&reverse=true&limit=40&countrycode=${encodeURIComponent(cc)}`;
+      if (searchTag) query += `&tag=${encodeURIComponent(searchTag)}`;
+      const rows = toCandidates(await getRows(`/json/stations/search?${query}`, budgets[call++]));
+      if (aimCountryCache.size > 120) aimCountryCache.clear();
+      aimCountryCache.set(key, { at: Date.now(), rows });
+      return rows;
+    };
+    const pickNearest = (rows: Candidate[]): Candidate | null => {
+      // Never fall back to already-excluded stations; returning null forces
+      // strict forward progression to the next nearest country.
+      const eligible = rows.filter(s => !excluded.has(s.id));
+      if (!eligible.length) return null;
+      const withGeo = eligible.filter((s): s is Candidate & { lat: number; lon: number } =>
+        typeof s.lat === 'number' && typeof s.lon === 'number' && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+      if (withGeo.length) {
+        withGeo.sort((a, b) => sphericalCos(lat, lon, b.lat, b.lon) - sphericalCos(lat, lon, a.lat, a.lon));
+        const top = withGeo.slice(0, Math.min(5, withGeo.length));
+        return top[randomIndex(top.length)];
+      }
+      return eligible[randomIndex(Math.min(10, eligible.length))];
+    };
+    try {
+      for (let i = 0; i < targets.length; i += 1) {
+        const cc = targets[i];
+        const anyCached = aimCountryCache.get(`${cc}|`);
+        if (anyCached && now - anyCached.at < AIM_CACHE_TTL_MS && anyCached.rows.length === 0) continue;
+        const fellBackCountry = hit.exact && i > 0;
+        if (tag) {
+          const tagged = pickNearest(await fetchCountry(cc, tag));
+          if (tagged) {
+            return [{ rev, station: selectedStation(tagged, zh), note: fellBackCountry ? 'nearby' : 'ok' }];
+          }
+        }
+        const anyInCountry = pickNearest(await fetchCountry(cc, ''));
+        if (anyInCountry) {
+          const note = fellBackCountry ? 'nearby' : (tag ? 'relaxed' : 'ok');
+          return [{ rev, station: selectedStation(anyInCountry, zh), note }];
+        }
+      }
+      return [{ rev, station: null, note: 'empty' }];
+    } catch {
+      return [{ rev, station: null, note: 'offline' }];
+    }
+  },
+
   // Use the same confirmed plays for the date groups, country counts and last station.
   footprint: async ([zh, offsetMinutes], _store, storage) => {
     const counts = new Map<string, CountryCount>();
@@ -432,26 +561,44 @@ const sources: Sources = {
     const entries = await readRecent(storage);
     const next = [{ station, at: now }, ...entries.filter((e) => e.station.id !== station.id)].slice(0, RECENT_LIMIT);
     await writeJson(storage, RECENT, next);
+    // Exonerate a station from the local broken cache once playback succeeds.
+    const broken = await readBrokenEntries(storage, now > 0 ? now : Date.now());
+    if (broken.some((b) => b.id === station.id)) {
+      await writeBrokenEntries(storage, broken.filter((b) => b.id !== station.id));
+    }
     reportClick(station.id);
+    return { ok: true };
+  },
+
+  markBroken: async ([id, code, now], _store, storage) => {
+    if (!id || code === 'not-allowed') return { ok: true };
+    const ts = now > 0 ? now : Date.now();
+    const ttl = code === 'decode' || code === 'src-not-supported' ? BROKEN_HARD_TTL_MS : BROKEN_SOFT_TTL_MS;
+    const existing = await readBrokenEntries(storage, ts);
+    const next = [{ id, until: ts + ttl }, ...existing.filter((e) => e.id !== id)].slice(0, BROKEN_LIMIT);
+    await writeBrokenEntries(storage, next);
     return { ok: true };
   },
 
   loadPrefs: async (_args, _store, storage) => {
     try {
       const raw: unknown = JSON.parse(decoder.decode(await storage.fs.readFile(PREFS)));
-      if (!raw || typeof raw !== 'object') return { regions: [], genre: '' };
+      if (!raw || typeof raw !== 'object') return { regions: [], genre: '', tuningStatic: true, globeTheme: 'jewel' };
       const p = raw as Record<string, unknown>;
+      const theme = asString(p.globeTheme);
       return {
         regions: Array.isArray(p.regions) ? p.regions.filter((r) => typeof r === 'string') : [],
         genre: asString(p.genre),
+        tuningStatic: typeof p.tuningStatic === 'boolean' ? p.tuningStatic : true,
+        globeTheme: theme === 'soyuz' || theme === 'field' || theme === 'pure' ? theme : 'jewel',
       };
     } catch {
-      return { regions: [], genre: '' };
+      return { regions: [], genre: '', tuningStatic: true, globeTheme: 'jewel' };
     }
   },
 
-  savePrefs: async ([regions, genre], _store, storage) => {
-    await writeJson(storage, PREFS, { regions, genre });
+  savePrefs: async ([regions, genre, tuningStatic, globeTheme], _store, storage) => {
+    await writeJson(storage, PREFS, { regions, genre, tuningStatic, globeTheme });
     return { ok: true };
   },
 };
@@ -459,5 +606,5 @@ const sources: Sources = {
 export const answer: Answer = (source, args, store, storage, native) =>
   sources[source](args, store, storage, native);
 
-export const surfaces = { shuffleGlobe: 15 };
+export const surfaces = { shuffleGlobe: 18 };
 export const draw: Draw = (_surface, args, ctx, frame) => drawShuffleGlobe(args, ctx, frame);

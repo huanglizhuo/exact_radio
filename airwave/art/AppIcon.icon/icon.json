@@ -1,18 +1,79 @@
 {
-  "fill-specializations": [
-    { "value": { "automatic-gradient": "srgb:0.78,0.91,0.96,1" } },
-    { "appearance": "dark", "value": { "automatic-gradient": "srgb:0.16,0.29,0.38,1" } }
-  ],
-  "groups": [
+  "fill" : {
+    "automatic-gradient" : "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+  },
+  "groups" : [
     {
-      "name": "Roam Radio",
-      "layers": [
-        { "image-name": "headphone-earth.png", "name": "Headphone Earth", "glass": false }
+      "layers" : [
+        {
+          "image-name" : "03_Globe.png",
+          "name" : "03_Globe"
+        }
       ],
-      "shadow": { "kind": "neutral", "opacity": 0.09 },
-      "specular": false,
-      "translucency": { "enabled": false, "value": 0 }
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "02_Latitude.png",
+          "name" : "02_Latitude",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "image-name" : "01_Longitude.png",
+          "name" : "01_Longitude"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "Background_reference.png",
+          "name" : "Background_reference",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
     }
   ],
-  "supported-platforms": { "squares": "shared" }
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
 }

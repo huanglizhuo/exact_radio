@@ -5,7 +5,7 @@
   "id": "com.clothpath.airwave",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#F2F9FB",
+  "theme_color": "#FAFBFD",
   "audio_session": "playback",
   "media_session": { "default_artwork": "assets/icon.png" },
   "hatches": { "radio-globe": ["android"] },
@@ -53,6 +53,7 @@
       ]
     },
     "macos": {
+      "icon": "art/AppIcon.icon",
       "window": {
         "width": 1100,
         "height": 780,

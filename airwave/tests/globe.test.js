@@ -1,22 +1,25 @@
 import { expect, test } from 'bun:test';
-import { draw } from '../app.ts';
+import { answer, clearAimCache, draw } from '../app.ts';
 import { GlobeCamera } from '../globe-camera.ts';
+import { flagEmoji, locateAt } from '../globe-geo.ts';
 
-function render(cc, location, { searching = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount' } = {}) {
+function render(cc, location, { searching = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount', theme = 'jewel' } = {}) {
   const labels = [], circles = [], fills = new Map(), strokes = [];
   let path = [];
   const ctx = {
-    save() {}, clip() {}, restore() {}, clearRect() {}, beginPath() { path = []; }, closePath() {},
+    save() {}, clip() {}, restore() {}, clearRect() {}, fillRect() {}, beginPath() { path = []; }, closePath() {},
     translate() {}, rotate() {}, scale() {},
     moveTo(x, y) { path.push([x, y]); }, lineTo(x, y) { path.push([x, y]); },
     stroke() { strokes.push(this.strokeStyle); },
     fill() { fills.set(this.fillStyle, path); },
     arc(x, y, radius) { circles.push([x, y, radius]); }, roundRect() {},
-    measureText: s => ({ width: s.length * 7 }), fillText: s => labels.push(s),
+    measureText: s => ({ width: s.length * 7 }),
+    fillText: s => { if (!/^(LON|LAT|180|0°|\d+[EWNS]?|\d+\.\d°[NS]\s*·\s*\d+\.\d°[EW])$/.test(s)) labels.push(s); },
     createRadialGradient: () => ({ addColorStop() {} }),
+    createLinearGradient: () => ({ addColorStop() {} }),
   };
   const [lat, lon] = location ?? [0, 0];
-  const moving = draw('shuffleGlobe', [searching, stationId, lat, lon, !!location, cc, '', still, dark], ctx,
+  const moving = draw('shuffleGlobe', [searching, stationId, lat, lon, !!location, cc, '', still, dark, 0, 0, false, 0, 0, 0, false, true, theme], ctx,
     { width: 200, height: 200, time, cause });
   return { moving, labels, circles, fills, strokes, land: fills.get(dark ? '#5c785c' : '#8eb173') };
 }
@@ -29,33 +32,36 @@ for (const [cc, capital, local] of [
 ]) {
   test(cc + ' orients to the capital without inventing a station pin', () => {
     const fallback = render(cc);
-    expect(fallback.labels).toEqual([cc]);
-    expect(fallback.fills.has('#ff845d')).toBe(false);
+    expect(fallback.labels).toEqual([`${flagEmoji(cc)} ${cc}`]);
+    expect(fallback.strokes.includes('#fff8ee')).toBe(false);
     expect(fallback.land).toEqual(render(cc, capital).land);
     const precise = render(cc, local);
     expect(precise.land).toEqual(render('', local).land);
     expect(precise.land).not.toEqual(fallback.land);
-    const pin = precise.circles.find(([, , r]) => r === 3.6 || r === 6);
-    expect(pin[0]).toBeCloseTo(100);
-    expect(pin[1]).toBeCloseTo(100);
+    const pin = precise.circles.find(([, , r]) => r === 4 || r === 6);
+    expect(pin[0]).toBeCloseTo(108.74, 1);
+    expect(pin[1]).toBeCloseTo(109.5, 1);
   });
 }
 
-test('a station at zero coordinates gets a pin; searching, unknown and unconfirmed stations get none', () => {
-  expect(render('CN', [0, 0]).fills.has('#ff845d')).toBe(true);
-  for (const screen of [render('ZZ'), render('AQ'), render('RU', null, { searching: true }), render('CN', null, { stationId: '' })]) {
-    expect(screen.fills.has('#ff845d')).toBe(false);
+test('a station at zero coordinates gets a locator ring; searching shows the navigator readout without a station ring; unknown and unconfirmed stations get none', () => {
+  expect(render('CN', [0, 0]).strokes.includes('#fff8ee')).toBe(true);
+  const sweeping = render('RU', null, { searching: true });
+  expect(sweeping.strokes.includes('#fff8ee')).toBe(false);
+  expect(sweeping.labels.length).toBe(1);
+  for (const screen of [render('ZZ'), render('AQ'), render('CN', null, { stationId: '' })]) {
+    expect(screen.strokes.includes('#fff8ee')).toBe(false);
     expect(screen.labels).toEqual([]);
   }
 });
 
-test('the North Atlantic view shows different ground cover and a coral station pin in each appearance', () => {
+test('the North Atlantic view shows different ground cover and a locator ring in each appearance', () => {
   for (const dark of [false, true]) {
     const view = render('IS', [64.15, -21.94], { dark });
     for (const color of dark ? ['#58764f', '#c0ac80', '#d5e4df'] : ['#598253', '#cbb586', '#e2ebdf']) {
       expect(view.fills.get(color)?.length).toBeGreaterThan(0);
     }
-    expect(view.fills.has(dark ? '#ff9973' : '#ff845d')).toBe(true);
+    expect(view.strokes.includes('#fff8ee')).toBe(true);
   }
 });
 
@@ -63,12 +69,12 @@ test('Brazil and France show country fills, Singapore gets a hollow locator in b
   for (const dark of [false, true]) for (const cc of ['BR', 'FR', 'SG']) {
     const view = render(cc, null, { dark });
     expect(view.fills.get(dark ? 'rgba(255,164,106,.21)' : 'rgba(255,140,76,.19)').length).toBeGreaterThan(2);
-    expect(view.labels).toEqual([cc]);
+    expect(view.labels).toEqual([`${flagEmoji(cc)} ${cc}`]);
     expect(view.circles.some(([, , r]) => r === 6)).toBe(cc === 'SG');
   }
 });
 
-test('the country label first appears on the settled frame, after the station pin', () => {
+test('the country label first appears on the settled frame, after the station locator ring', () => {
   for (const hz of [60, 120]) {
     render('FR', [49, 2]);
     render('', null, { stationId: '', searching: true, still: false, time: 10, cause: 'args' });
@@ -79,14 +85,14 @@ test('the country label first appears on the settled frame, after the station pi
         stationId: 'tokyo', still: false, time: 26 + i * 1000 / hz, cause: i ? 'frame' : 'args',
       });
       if (view.labels.length > 0) {
-        expect(view.labels).toEqual(['JP']);
+        expect(view.labels).toEqual([`${flagEmoji('JP')} JP`]);
         // Ambient cloud drift and radio pulse continue when live and not still.
         expect(view.moving).toBe(true);
         settled = true;
         break;
       }
       expect(view.labels).toEqual([]);
-      sawMovingPin ||= view.fills.has('#ff845d');
+      sawMovingPin ||= view.strokes.includes('#fff8ee');
     }
     expect(sawMovingPin && settled).toBe(true);
     // Reduced motion / hidden tab stops requesting ambient frames.
@@ -163,55 +169,52 @@ test('dragging toward a pole gains resistance and backing away responds immediat
   expect(cam.latitude).toBeGreaterThanOrEqual(-89);
 });
 
-test('tuning eases up to cruise and carries its velocity through replacement and final failure', () => {
+test('tuning launches fast, coasts unidirectionally without reversing, and ignores manual touch during shuffle', () => {
   const cam = new GlobeCamera();
   const sweep = time => motion({ searching: true, time });
   cam.update(motion({ mounted: true }));
   cam.update(sweep(16));
   const initial = cam.longitude;
   cam.update(sweep(32));
-  const firstStep = cam.longitude - initial;
-  for (let time = 48; time <= 1600; time += 16) cam.update(sweep(time));
-  const before = cam.longitude;
-  cam.update(sweep(1616));
-  const cruise = cam.longitude - before;
-  expect(firstStep).toBeLessThan(cruise / 5);
-  // A different candidate has no influence on a sweep before playback confirmation.
-  cam.update({ ...sweep(1632), stationId: 'unplayable', destination: [-30, 160] });
-  expect(cam.longitude - before).toBeCloseTo(cruise * 2, 2);
-  const atFailure = cam.longitude;
-  cam.update(motion({ time: 1648 }));
-  expect(cam.longitude - atFailure).toBeCloseTo(cruise * (1 - Math.exp(-0.016 / 0.285)) * 0.285 / 0.016, 5);
-  const atRetry = cam.longitude;
-  cam.update(sweep(1664));
-  expect(cam.longitude - atRetry).toBeGreaterThan(cruise * 0.85);
-  for (let time = 1680; time <= 3008; time += 16) cam.update(motion({ time }));
-  const stop = cam.longitude;
-  expect(cam.update(motion({ time: 3024 }))).toBe(false);
-  expect(cam.longitude).toBe(stop);
+  const firstStep = ((cam.longitude - initial) + 540) % 360 - 180;
+  // Run through the impulse peak (~250ms).
+  let peakStep = 0;
+  let prevLon = cam.longitude;
+  for (let time = 48; time <= 500; time += 16) {
+    cam.update(sweep(time));
+    const step = ((cam.longitude - prevLon) + 540) % 360 - 180;
+    if (step > peakStep) peakStep = step;
+    prevLon = cam.longitude;
+  }
+  expect(firstStep).toBeLessThan(peakStep);
+  expect(peakStep * (1000 / 16)).toBeGreaterThan(150);
+
+  // Manual touch/drag must NOT stop or interrupt an active shuffle spin.
+  const beforeTouch = cam.longitude;
+  cam.update(motion({ searching: true, held: true, dragX: 80, time: 516 }));
+  const touchStep = ((cam.longitude - beforeTouch) + 540) % 360 - 180;
+  expect(touchStep).toBeGreaterThan(0);
+
+  // Landing on a destination "behind" the camera must NEVER reverse direction:
+  // every frame advances strictly forward until settling cleanly on target.
+  const behindLon = ((cam.longitude - 80 + 180) % 360 + 360) % 360 - 180;
+  const landing = { ...motion({ searching: false, stationId: 'playable', destination: [-25, behindLon] }) };
+  prevLon = cam.longitude;
+  let frames = 0;
+  for (let time = 532; time <= 3500; time += 16) {
+    const moving = cam.update({ ...landing, time });
+    const step = ((cam.longitude - prevLon) + 540) % 360 - 180;
+    expect(step).toBeGreaterThanOrEqual(-1e-6);
+    prevLon = cam.longitude;
+    frames += 1;
+    if (!moving) break;
+  }
+  expect(frames).toBeGreaterThan(20);
+  expect(cam.longitude).toBeCloseTo(behindLon, 2);
+  expect(cam.latitude).toBeCloseTo(-25, 2);
 });
 
-test('landing behind the camera brakes before reversing and can be interrupted mid-flight', () => {
-  const cam = new GlobeCamera();
-  cam.update(motion({ mounted: true }));
-  for (let time = 16; time <= 1600; time += 16) cam.update(motion({ time, searching: true }));
-  const origin = cam.longitude;
-  const target = motion({ stationId: 'playable', destination: [30, -80] });
-  cam.update({ ...target, time: 1616 });
-  cam.update({ ...target, time: 1632 });
-  expect(cam.longitude).toBeGreaterThan(origin);
-  cam.update({ ...target, time: 2600 });
-  const before = cam.longitude;
-  cam.update({ ...target, time: 2616 });
-  const incoming = cam.longitude - before;
-  expect(incoming).toBeLessThan(0);
-  const atRetry = cam.longitude;
-  cam.update(motion({ searching: true, time: 2632 }));
-  // The direction carries over while accelerating toward the new sweep.
-  expect((cam.longitude - atRetry) / incoming).toBeWithin(0.8, 1.05);
-});
-
-test('scan speed and the landing reveal use elapsed time on 60 and 120 Hz screens', () => {
+test('flywheel spin and unidirectional landing use elapsed time consistently on 60 and 120 Hz screens', () => {
   for (const hz of [60, 120]) {
     const cam = new GlobeCamera();
     const frame = 1000 / hz;
@@ -219,26 +222,215 @@ test('scan speed and the landing reveal use elapsed time on 60 and 120 Hz screen
     cam.update(motion({ mounted: true }));
     cam.update({ ...scanning, time: 20_000 });
     expect(cam.longitude).toBe(20); // Idle time must not move the first frame.
-    const position = [];
-    for (let i = 1; i <= hz * 2; i++) {
+    let prev = cam.longitude;
+    let totalForward = 0;
+    for (let i = 1; i <= hz; i++) {
       cam.update({ ...scanning, time: 20_000 + i * frame });
-      position.push(cam.longitude);
+      const step = ((cam.longitude - prev) + 540) % 360 - 180;
+      expect(step).toBeGreaterThan(0);
+      totalForward += step;
+      prev = cam.longitude;
     }
-    const atQuarter = hz / 4 - 1;
-    expect((position[atQuarter] - position[atQuarter - 1]) * hz).toBeWithin(42, 45);
-    expect(position[hz * 2 - 1] - position[hz - 1]).toBeCloseTo(45, 3);
+    // 1 second of flywheel impulse + cruise covers well over 120 degrees forward.
+    expect(totalForward).toBeGreaterThan(120);
 
-    const lon = cam.longitude - 170;
-    const landing = motion({ stationId: 'confirmed', destination: [25, lon] });
+    const targetLon = ((cam.longitude + 140 + 180) % 360 + 360) % 360 - 180;
+    const landing = motion({ stationId: 'confirmed', destination: [25, targetLon] });
     const opacity = [];
-    for (let i = 1; i <= hz * 2; i++) {
-      cam.update({ ...landing, time: 22_000 + i * frame });
+    for (let i = 1; i <= hz * 3; i++) {
+      const moving = cam.update({ ...landing, time: 21_000 + i * frame });
       opacity.push(cam.pinOpacity);
+      if (!moving) break;
     }
-    expect(opacity[hz - 1]).toBe(0);
+    expect(opacity[0]).toBe(0);
     expect(opacity.some(value => value > 0 && value < 1)).toBe(true);
-    expect(opacity[Math.ceil(1.8 * hz) - 1]).toBe(1);
-    expect(cam.longitude).toBeCloseTo(lon);
-    expect(cam.latitude).toBeCloseTo(25);
+    expect(opacity[opacity.length - 1]).toBe(1);
+    expect(cam.longitude).toBeCloseTo(targetLon, 2);
+    expect(cam.latitude).toBeCloseTo(25, 2);
   }
+});
+
+test('locateAt hits countries on land and snaps to nearest coastal/island country over ocean', () => {
+  const tokyo = locateAt(35.68, 139.76);
+  expect(tokyo.cc).toBe('JP');
+  expect(tokyo.exact).toBe(true);
+
+  const berlin = locateAt(52.52, 13.40);
+  expect(berlin.cc).toBe('DE');
+  expect(berlin.exact).toBe(true);
+
+  const pacific = locateAt(0, -140);
+  expect(pacific.exact).toBe(false);
+  expect(pacific.cc.length).toBe(2);
+  expect(pacific.fallbacks.length).toBeGreaterThan(0);
+});
+
+function fakeRow(id, cc, { tag = 'pop', lat = 15.5, lon = 32.5 } = {}) {
+  return {
+    stationuuid: id,
+    name: `Station ${id}`,
+    url_resolved: `https://stream.example.com/${id}.mp3`,
+    url: `https://stream.example.com/${id}.mp3`,
+    country: cc,
+    countrycode: cc,
+    tags: tag,
+    geo_lat: lat,
+    geo_long: lon,
+    hls: 0,
+    lastcheckok: 1,
+  };
+}
+
+async function withMockRadio(byKey, fn) {
+  const prevFetch = globalThis.fetch;
+  const calls = [];
+  clearAimCache();
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url));
+    const cc = u.searchParams.get('countrycode') || '';
+    const tag = u.searchParams.get('tag') || '';
+    calls.push(`${cc}|${tag}`);
+    const rows = byKey[`${cc}|${tag}`] ?? [];
+    return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    await fn(calls);
+  } finally {
+    globalThis.fetch = prevFetch;
+    clearAimCache();
+  }
+}
+
+test('tuneAtLocation falls back strictly A -> B -> C without A -> B -> A cycles and caches empty countries', async () => {
+  // Khartoum, Sudan (exact land hit: SD), followed by strictly ordered nearest neighbors.
+  const hit = locateAt(15.5, 32.5);
+  expect(hit.cc).toBe('SD');
+  expect(hit.exact).toBe(true);
+  const [n1, n2] = hit.fallbacks;
+  expect(n1).toBeTruthy();
+  expect(n2).toBeTruthy();
+  expect(n1).not.toBe('SD');
+  expect(n2).not.toBe('SD');
+  expect(n2).not.toBe(n1);
+
+  await withMockRadio({
+    'SD|': [fakeRow('sd-1', 'SD')],
+    [`${n1}|`]: [fakeRow('n1-1', n1)],
+    [`${n2}|`]: [fakeRow('n2-1', n2)],
+  }, async (calls) => {
+    // 1. Initial aim on SD picks sd-1 with note 'ok'
+    const [r1] = await answer('tuneAtLocation', [1, 15.5, 32.5, 'all', [], true]);
+    expect(r1.station?.id).toBe('sd-1');
+    expect(r1.note).toBe('ok');
+
+    // 2. sd-1 fails playback -> excluded; must NOT re-pick sd-1, must advance to n1 with note 'nearby'
+    const [r2] = await answer('tuneAtLocation', [2, 15.5, 32.5, 'all', ['sd-1'], true]);
+    expect(r2.station?.id).toBe('n1-1');
+    expect(r2.station?.countryCode).toBe(n1);
+    expect(r2.note).toBe('nearby');
+
+    // 3. n1-1 also fails -> excluded; must advance strictly to n2, NEVER back to SD
+    const [r3] = await answer('tuneAtLocation', [3, 15.5, 32.5, 'all', ['sd-1', 'n1-1'], true]);
+    expect(r3.station?.id).toBe('n2-1');
+    expect(r3.station?.countryCode).toBe(n2);
+    expect(r3.note).toBe('nearby');
+
+    // 4. All three excluded and remaining neighbors empty -> terminates cleanly with note 'empty'
+    const [r4] = await answer('tuneAtLocation', [4, 15.5, 32.5, 'all', ['sd-1', 'n1-1', 'n2-1'], true]);
+    expect(r4.station).toBeNull();
+    expect(r4.note).toBe('empty');
+
+    // Cache check: SD| was fetched only once across all 4 calls
+    expect(calls.filter(c => c === 'SD|').length).toBe(1);
+    expect(calls.filter(c => c === `${n1}|`).length).toBe(1);
+  });
+});
+
+test('tuneAtLocation relaxes genre inside aimed country before hopping neighbors, and does not tag ocean landings as nearby', async () => {
+  await withMockRadio({
+    'JP|jazz': [],
+    'JP|': [fakeRow('jp-pop', 'JP', { tag: 'pop', lat: 35.68, lon: 139.76 })],
+  }, async () => {
+    const [r] = await answer('tuneAtLocation', [1, 35.68, 139.76, 'jazz', [], false]);
+    expect(r.station?.id).toBe('jp-pop');
+    expect(r.station?.countryCode).toBe('JP');
+    expect(r.note).toBe('relaxed');
+  });
+
+  // Ocean landing (exact = false) should return note 'ok' even when stepping to a coastal neighbor
+  const ocean = locateAt(0, -140);
+  expect(ocean.exact).toBe(false);
+  const coastal = ocean.fallbacks[0];
+  await withMockRadio({
+    [`${coastal}|`]: [fakeRow('coast-1', coastal)],
+  }, async () => {
+    const [r] = await answer('tuneAtLocation', [2, 0, -140, 'all', [], false]);
+    expect(r.station?.id).toBe('coast-1');
+    expect(r.note).toBe('ok');
+  });
+});
+
+test('all four globe themes render cleanly in light and dark mode with expected geometry', () => {
+  for (const theme of ['jewel', 'soyuz', 'field', 'pure']) {
+    for (const dark of [false, true]) {
+      const view = render('FR', [48.86, 2.35], { theme, dark });
+      expect(view.labels).toEqual([`${flagEmoji('FR')} FR`]);
+      expect(view.strokes.includes('#fff8ee')).toBe(true);
+      const pin = view.circles.find(([, , r]) => r === 4 || r === 6);
+      if (theme === 'field' || theme === 'pure') {
+        expect(pin[0]).toBeCloseTo(100, 1);
+        expect(pin[1]).toBeCloseTo(100, 1);
+      }
+    }
+  }
+  // Navigating reticle uses calm signal green instead of red.
+  const dragging = render('FR', [48.86, 2.35], { searching: true, dark: false });
+  expect(dragging.strokes.some(s => String(s).includes('34,197,94'))).toBe(true);
+});
+
+test('markBroken persists tiered TTL blocklist, ignores not-allowed, skips broken stations, and pushRecent exonerates', async () => {
+  const files = new Map();
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const storage = {
+    fs: {
+      async readFile(path) {
+        if (!files.has(path)) throw new Error('ENOENT');
+        return files.get(path);
+      },
+      async atomicWriteFile(path, data) {
+        files.set(path, data instanceof Uint8Array ? data : enc.encode(String(data)));
+      },
+    },
+  };
+  const now = Date.now();
+  // not-allowed must never be recorded
+  await answer('markBroken', ['blocked-1', 'not-allowed', now], null, storage);
+  expect(files.has('app:/data/broken.json')).toBe(false);
+
+  // decode gets 7-day TTL, network gets 24-hour TTL
+  await answer('markBroken', ['bad-decode', 'decode', now], null, storage);
+  await answer('markBroken', ['bad-net', 'network', now], null, storage);
+  const stored = JSON.parse(dec.decode(files.get('app:/data/broken.json')));
+  const decEntry = stored.find(e => e.id === 'bad-decode');
+  const netEntry = stored.find(e => e.id === 'bad-net');
+  expect(decEntry.until - now).toBe(7 * 24 * 60 * 60 * 1000);
+  expect(netEntry.until - now).toBe(24 * 60 * 60 * 1000);
+
+  // tuneAtLocation skips bad-decode from persistent broken list and picks good-1
+  await withMockRadio({
+    'JP|': [fakeRow('bad-decode', 'JP', { lat: 35.68, lon: 139.76 }), fakeRow('good-1', 'JP', { lat: 35.68, lon: 139.76 })],
+  }, async () => {
+    const [r] = await answer('tuneAtLocation', [1, 35.68, 139.76, 'all', [], true], null, storage);
+    expect(r.station?.id).toBe('good-1');
+
+    // pushRecent exonerates a station once playback succeeds
+    await answer('pushRecent', [{
+      id: 'bad-net', name: 'Recovered', tagline: 'JP', stream: 'https://example.org/a', fallback: '', favicon: '',
+      country: '日本', countryEn: 'Japan', countryCode: 'JP', flag: '🇯🇵', tags: [], hasCoordinates: false, lat: 0, lon: 0,
+    }, now + 1000], null, storage);
+    const after = JSON.parse(dec.decode(files.get('app:/data/broken.json')));
+    expect(after.some(e => e.id === 'bad-net')).toBe(false);
+    expect(after.some(e => e.id === 'bad-decode')).toBe(true);
+  });
 });

@@ -3,6 +3,8 @@ import locations from './assets/globe-locations.json';
 import atlas from './assets/country-atlas.json';
 import terrain from './assets/globe-terrain.json';
 import { GlobeCamera } from './globe-camera';
+import { computeGlobeLayout, drawCoordPill, drawGlobeSurround } from './globe-chrome';
+import { countryLabel, flagEmoji, locateQuick, warmGeo } from './globe-geo';
 
 const rad = Math.PI / 180;
 type Vector = [number, number, number];
@@ -42,21 +44,15 @@ function decode(numbers: number[]) {
 // Curated mid-latitude and tropical cloud wisps: [lon, lat, majorRadiusRatio, minorRadiusRatio, tiltRad, alpha].
 const cloudWisps: readonly [number, number, number, number, number, number][] = [
   [-142, 34, 0.24, 0.085, -0.22, 0.20],
-  [-126, 29, 0.16, 0.065, -0.15, 0.16],
   [-92, 14, 0.22, 0.075, 0.12, 0.18],
   [-58, -18, 0.25, 0.085, 0.24, 0.19],
   [-36, 44, 0.26, 0.090, -0.28, 0.21],
-  [-18, 39, 0.17, 0.068, -0.18, 0.15],
   [8, -32, 0.24, 0.082, 0.20, 0.18],
   [28, 51, 0.21, 0.078, -0.20, 0.17],
   [54, 18, 0.20, 0.072, 0.10, 0.16],
   [86, -24, 0.26, 0.088, 0.26, 0.20],
-  [114, 36, 0.23, 0.082, -0.22, 0.19],
-  [136, 8, 0.22, 0.076, 0.14, 0.18],
-  [162, -38, 0.25, 0.086, 0.18, 0.19],
-  [-168, -12, 0.21, 0.074, 0.12, 0.17],
-  [-74, 48, 0.19, 0.072, -0.25, 0.16],
-  [42, -8, 0.19, 0.068, 0.16, 0.15],
+  [118, 34, 0.23, 0.082, -0.22, 0.19],
+  [162, -36, 0.25, 0.086, 0.18, 0.19],
 ];
 
 function createGeometry() {
@@ -74,9 +70,25 @@ function createGeometry() {
 }
 
 let geometry: ReturnType<typeof createGeometry> | undefined;
-let selectedCode = '';
-let selectedFill: Path[] = [];
+let geoWarmed = false;
+const countryFillCache = new Map<string, Path[]>();
+let lastCameraMoving = false;
 const camera = new GlobeCamera();
+
+function getCountryFill(code: string): Path[] {
+  if (!code) return [];
+  let cached = countryFillCache.get(code);
+  if (!cached) {
+    const shape = countryShapes[code];
+    cached = shape ? shape.fill.map(decode) : [];
+    countryFillCache.set(code, cached);
+  }
+  return cached;
+}
+
+export function getGlobeAim() {
+  return { lat: camera.latitude, lon: camera.longitude, moving: lastCameraMoving };
+}
 
 const light = {
   oceanHighlight: '#2b8ac0',
@@ -87,20 +99,20 @@ const light = {
   shelfInner: 'rgba(134,228,244,.22)',
   land: '#8eb173',
   terrainAlpha: 0.64,
-  coastRim: 'rgba(232,248,238,.24)',
   border: 'rgba(42,66,54,.26)',
   grid: 'rgba(204,238,252,.09)',
   active: 'rgba(255,140,76,.19)',
   edgeGlow: 'rgba(255,136,70,.32)',
   edge: '#e3773f',
-  pin: '#ff845d',
-  pinRing: '#fff7ed',
+  accent: '#e85d33',
+  reticle: '#22c55e',
+  reticleRgb: '34,197,94',
   pulseRgb: '255,132,93',
   cloudRgb: '255,255,255',
   cloudScale: 1.0,
-  pillBg: 'rgba(18,48,68,.84)',
-  pillBorder: 'rgba(220,242,255,.32)',
-  pillShadow: 'rgba(10,34,54,.26)',
+  pillBg: 'rgba(18,48,68,.86)',
+  pillBorder: 'rgba(220,242,255,.36)',
+  pillShadow: 'rgba(10,34,54,.24)',
   pillText: '#f7fbff',
   leader: 'rgba(24,54,74,.78)',
 };
@@ -114,19 +126,19 @@ const night = {
   shelfInner: 'rgba(98,192,216,.18)',
   land: '#5c785c',
   terrainAlpha: 0.56,
-  coastRim: 'rgba(150,206,214,.16)',
   border: 'rgba(28,48,46,.34)',
   grid: 'rgba(160,214,242,.08)',
   active: 'rgba(255,164,106,.21)',
   edgeGlow: 'rgba(255,164,106,.34)',
   edge: '#f2a46e',
-  pin: '#ff9973',
-  pinRing: '#fff4e6',
+  accent: '#ff8a5c',
+  reticle: '#34d399',
+  reticleRgb: '52,211,153',
   pulseRgb: '255,153,115',
   cloudRgb: '210,234,252',
   cloudScale: 0.72,
-  pillBg: 'rgba(12,32,48,.88)',
-  pillBorder: 'rgba(176,220,246,.28)',
+  pillBg: 'rgba(12,32,48,.90)',
+  pillBorder: 'rgba(176,220,246,.30)',
   pillShadow: 'rgba(2,10,20,.42)',
   pillText: '#f4faff',
   leader: 'rgba(244,234,214,.82)',
@@ -134,23 +146,30 @@ const night = {
 
 export function drawShuffleGlobe(
   [searching, stationId, stationLat, stationLon, precise, cc, country, still, dark,
-    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0]: SurfaceMap['shuffleGlobe'],
+    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0, aiming = false, zh = true, theme = 'jewel']: SurfaceMap['shuffleGlobe'],
   ctx: Ctx2D, frame: Frame): boolean {
   const { width, height } = frame;
-  const cx = width / 2, cy = height / 2;
-  const half = Math.min(cx, cy);
-  const r = half - Math.max(14, half * 0.11);
-  if (r <= 0) return false;
+  const layout = computeGlobeLayout(width, height, theme);
+  if (!layout) return false;
+  const { mode, cx, cy, r } = layout;
+
   const marker = precise ? [stationLat, stationLon] : capitalCoordinates[cc];
   const cameraMoving = camera.update({ time: frame.time, radius: r,
     mounted: frame.cause === 'mount', searching, still, stationId, destination: marker ?? countryViews[cc],
     dragX, dragY, held, release, vx, vy });
-  const code = !searching && stationId ? cc : '';
+  lastCameraMoving = cameraMoving || held;
+  const navigating = aiming || searching;
+  const code = !navigating && stationId ? cc : '';
   const shape = countryShapes[code];
-  if (code !== selectedCode) {
-    selectedCode = code;
-    selectedFill = shape ? shape.fill.map(decode) : [];
+  const selectedFill = shape ? getCountryFill(code) : [];
+  if (!geoWarmed) {
+    geoWarmed = true;
+    warmGeo(zh);
   }
+  const aimHit = navigating ? locateQuick(camera.latitude, camera.longitude) : undefined;
+  const previewCode = aimHit?.exact ? aimHit.cc : '';
+  const previewShape = previewCode ? countryShapes[previewCode] : undefined;
+  const hoverFill = previewShape ? getCountryFill(previewCode) : [];
   const { surface, land, arcs, borders, grid } = geometry ??= createGeometry();
   const palette = dark ? night : light;
   const sl = Math.sin(camera.longitude * rad), cl = Math.cos(camera.longitude * rad);
@@ -211,27 +230,17 @@ export function drawShuffleGlobe(
 
   ctx.clearRect(0, 0, width, height);
 
-  // 1. Subtle floating shadow beneath the sphere for spatial depth (fits cleanly inside canvas bounds).
-  ctx.save();
-  ctx.translate(cx + r * 0.04, cy + r * 0.94);
-  ctx.scale(1, 0.14);
-  const castShadow = ctx.createRadialGradient(0, 0, r * 0.06, 0, 0, r * 0.78);
-  castShadow.addColorStop(0, dark ? 'rgba(2,10,20,.46)' : 'rgba(18,64,98,.18)');
-  castShadow.addColorStop(0.52, dark ? 'rgba(2,10,20,.16)' : 'rgba(18,64,98,.06)');
-  castShadow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = castShadow;
-  ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
+  // 1 & 2. Theme-specific instrument surround, drums, and bezel.
+  drawGlobeSurround(ctx, layout, {
+    longitude: camera.longitude,
+    latitude: camera.latitude,
+    dark,
+    accent: palette.accent,
+    navigating,
+    stationId,
+  });
 
-  // 2. Outer atmospheric halo blending the globe into the sky.
-  const halo = ctx.createRadialGradient(cx - r * 0.05, cy - r * 0.05, r * 0.88, cx, cy, r * 1.11);
-  halo.addColorStop(0, dark ? 'rgba(72,174,230,.36)' : 'rgba(116,204,246,.38)');
-  halo.addColorStop(0.45, dark ? 'rgba(54,140,206,.14)' : 'rgba(148,220,250,.15)');
-  halo.addColorStop(1, 'rgba(148,220,250,0)');
-  ctx.fillStyle = halo;
-  disc(r * 1.11);
-
-  // Clip all interior layers to a crisp sphere silhouette.
+  // Clip all globe interior layers to a crisp sphere silhouette.
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
 
@@ -254,10 +263,10 @@ export function drawShuffleGlobe(
   // 4. Restrained graticule lines.
   stroke(grid, palette.grid, 0.5);
 
-  // 5. Land path: first paint soft turquoise coastal shelf glow, then land + softened biomes.
+  // 5. Land path: soft turquoise coastal shelf glow + land + softened biomes (single trace, bevel join).
   ctx.beginPath();
   for (const p of land) trace(p, true);
-  ctx.lineJoin = 'round';
+  ctx.lineJoin = 'bevel';
   ctx.strokeStyle = palette.shelfOuter; ctx.lineWidth = Math.max(4, r * 0.062); ctx.stroke();
   ctx.strokeStyle = palette.shelfInner; ctx.lineWidth = Math.max(2, r * 0.026); ctx.stroke();
   ctx.fillStyle = palette.land; ctx.fill();
@@ -273,16 +282,16 @@ export function drawShuffleGlobe(
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // Delicate coastline rim for crisp continent definition.
-  ctx.beginPath();
-  for (const p of land) trace(p, true);
-  ctx.strokeStyle = palette.coastRim; ctx.lineWidth = 0.65; ctx.stroke();
-
-  // 6. Selected country fill + subtle country borders + luminous selected outline.
+  // 6. Selected country fill + live aim preview highlight + subtle borders.
   if (shape) {
     ctx.beginPath();
     for (const p of selectedFill) trace(p, true, true);
     ctx.fillStyle = palette.active; ctx.fill();
+  }
+  if (previewShape) {
+    ctx.beginPath();
+    for (const p of hoverFill) trace(p, true);
+    ctx.fillStyle = dark ? 'rgba(255,180,126,.16)' : 'rgba(255,148,86,.15)'; ctx.fill();
   }
   stroke(borders, palette.border, 0.55);
   if (shape) {
@@ -290,6 +299,11 @@ export function drawShuffleGlobe(
     for (const i of shape.outline) trace(arcs[i], false);
     ctx.strokeStyle = palette.edgeGlow; ctx.lineWidth = 2.6; ctx.stroke();
     ctx.strokeStyle = palette.edge; ctx.lineWidth = 1.15; ctx.stroke();
+  }
+  if (previewShape) {
+    ctx.beginPath();
+    for (const i of previewShape.outline) trace(arcs[i], false);
+    ctx.strokeStyle = dark ? 'rgba(255,214,174,.55)' : 'rgba(255,244,230,.75)'; ctx.lineWidth = 1.25; ctx.stroke();
   }
 
   // 7. Subtle high-altitude drifting cloud wisps with spherical foreshortening.
@@ -320,7 +334,7 @@ export function drawShuffleGlobe(
     ctx.restore();
   }
 
-  // 8. Sculptural 3D spherical lighting: Fresnel atmospheric limb, sunlit zenith & core shadow, and sky bounce.
+  // 8. Sculptural 3D spherical lighting + subtle domed glass reflection.
   const fresnel = ctx.createRadialGradient(cx + r * 0.05, cy + r * 0.05, r * 0.70, cx, cy, r);
   fresnel.addColorStop(0, 'rgba(140,218,252,0)');
   fresnel.addColorStop(0.55, dark ? 'rgba(84,174,228,.14)' : 'rgba(132,212,248,.16)');
@@ -337,84 +351,142 @@ export function drawShuffleGlobe(
   ctx.fillStyle = shade;
   disc();
 
-  // Subtle lower-right sky bounce light to lift the shadow limb.
-  const bounce = ctx.createRadialGradient(cx + r * 0.62, cy + r * 0.62, 0, cx + r * 0.62, cy + r * 0.62, r * 0.72);
-  bounce.addColorStop(0, dark ? 'rgba(72,138,186,.16)' : 'rgba(158,216,244,.22)');
-  bounce.addColorStop(1, 'rgba(158,216,244,0)');
-  ctx.fillStyle = bounce;
+  // Subtle upper-left domed glass specular highlight.
+  const domeSheen = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.44, r * 0.02, cx - r * 0.34, cy - r * 0.40, r * 0.56);
+  domeSheen.addColorStop(0, dark ? 'rgba(230,245,255,.22)' : 'rgba(255,255,255,.32)');
+  domeSheen.addColorStop(0.48, dark ? 'rgba(210,236,255,.05)' : 'rgba(255,255,255,.08)');
+  domeSheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = domeSheen;
   disc();
+
+  // Calm emerald-green radio signal reticle ring while dragging / locking (non-sniper).
+  const activeLock = aiming && !cameraMoving && !held;
+  if (navigating && aimHit) {
+    const retR = activeLock ? r * 0.08 : r * 0.105;
+    const retColor = activeLock ? palette.reticle : `rgba(${palette.reticleRgb},.92)`;
+    const retLine = `rgba(${palette.reticleRgb},.28)`;
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy); ctx.lineTo(cx - retR * 1.15, cy);
+    ctx.moveTo(cx + retR * 1.15, cy); ctx.lineTo(cx + r, cy);
+    ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy - retR * 1.15);
+    ctx.moveTo(cx, cy + retR * 1.15); ctx.lineTo(cx, cy + r);
+    ctx.strokeStyle = retLine; ctx.lineWidth = 0.85; ctx.stroke();
+
+    ctx.beginPath(); ctx.arc(cx, cy, retR, 0, Math.PI * 2);
+    ctx.strokeStyle = retColor; ctx.lineWidth = activeLock ? 2.8 : 2.3; ctx.stroke();
+
+    if (activeLock && !still) {
+      const phase = ((frame.time / 1000) / 1.15) % 1;
+      const eased = 1 - (1 - phase) * (1 - phase);
+      ctx.beginPath();
+      ctx.arc(cx, cy, retR + eased * 14, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${palette.reticleRgb},${((1 - phase) * 0.55).toFixed(3)})`;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    }
+  } else {
+    // Extremely faint ambient etched lens hairlines on the glass dome at rest.
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.10, 0, Math.PI * 2);
+    ctx.strokeStyle = dark ? 'rgba(220,240,255,.12)' : 'rgba(255,255,255,.16)';
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+  }
+
+  // Curved glass dome specular crescent for Soyuz IMP.
+  if (mode === 'soyuz') {
+    const domeGlint = ctx.createRadialGradient(
+      cx - r * 0.42, cy - r * 0.46, r * 0.02,
+      cx - r * 0.34, cy - r * 0.38, r * 0.56,
+    );
+    domeGlint.addColorStop(0, dark ? 'rgba(218,240,255,.16)' : 'rgba(255,255,255,.28)');
+    domeGlint.addColorStop(0.45, dark ? 'rgba(180,220,248,.05)' : 'rgba(255,255,255,.08)');
+    domeGlint.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = domeGlint;
+    disc();
+  }
 
   ctx.restore(); // End sphere clip.
 
-  // 9. Radio station beacon, signal pulse ripples, and glass-tinted callout pill.
-  const showStation = Boolean(stationId && !searching && front && camera.pinOpacity > 0);
+  // 8b. Transient coordinate pill for Pure (above globe) & Field (below globe) while dragging/aiming.
+  if (navigating && width > 96) {
+    if (mode === 'pure') {
+      drawCoordPill(ctx, cx, Math.max(4, cy - r - 25), camera.latitude, camera.longitude, dark);
+    } else if (mode === 'field') {
+      drawCoordPill(ctx, cx, Math.min(height - 24, cy + r + 8), camera.latitude, camera.longitude, dark);
+    }
+  }
+
+  // 9. Live country badge during manual drag / auto-search.
+  if (navigating && aimHit && width > 96) {
+    const name = countryLabel(aimHit.cc, zh);
+    const badge = aimHit.exact
+      ? `${flagEmoji(aimHit.cc)} ${name}`
+      : zh ? `附近 · ${name}` : `Near · ${name}`;
+    ctx.font = '600 12px sans-serif';
+    const w = Math.min(r * 1.7, ctx.measureText(badge).width + 22);
+    const h = 24;
+    const tx = Math.max(cx - r + 4, Math.min(cx + r - w - 4, cx - w / 2));
+    const ty = Math.max(cy - r + 8, cy - r * 0.13 - h - 10);
+
+    ctx.beginPath(); ctx.roundRect(tx, ty + 2, w, h, 12);
+    ctx.fillStyle = palette.pillShadow; ctx.fill();
+    ctx.beginPath(); ctx.roundRect(tx, ty, w, h, 12);
+    ctx.fillStyle = palette.pillBg; ctx.fill();
+    ctx.strokeStyle = activeLock ? palette.reticle : palette.pillBorder;
+    ctx.lineWidth = activeLock ? 1.15 : 0.85;
+    ctx.stroke();
+    ctx.fillStyle = palette.pillText; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(badge, tx + w / 2, ty + h / 2, w - 12);
+  }
+
+  // 10. Settled station: delicate locator ring (no loud red ball) + country name pill on the globe.
+  const showStation = Boolean(stationId && !navigating && front && camera.pinOpacity > 0);
   if (showStation) {
     ctx.globalAlpha = camera.pinOpacity;
     const bounds = localBounds as Bounds | undefined;
-    const small = !bounds || Math.max(bounds.right - bounds.left, bounds.bottom - bounds.top) < 12;
+    const small = !bounds || Math.max(bounds.right - bounds.left, bounds.bottom - bounds.top) < 10;
     if (marker && (precise || small)) {
-      // Radio signal pulse ripples.
+      // Subtle radio signal ripple wave.
       if (!still) {
         const cycle = 2.4;
         for (let k = 0; k < 2; k++) {
           const phase = ((frame.time / 1000) / cycle + k * 0.5) % 1;
           const eased = 1 - (1 - phase) * (1 - phase);
-          const pulseR = (small ? 6 : 4) + eased * 18;
-          const pulseAlpha = (1 - phase) * (1 - phase) * 0.72;
+          const pulseR = (small ? 6 : 4.5) + eased * 15;
+          const pulseAlpha = (1 - phase) * (1 - phase) * 0.48;
           ctx.beginPath();
           ctx.arc(px, py, pulseR, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(${palette.pulseRgb},${pulseAlpha.toFixed(3)})`;
-          ctx.lineWidth = 1.7 - eased * 1.0;
+          ctx.lineWidth = 1.3 - eased * 0.7;
           ctx.stroke();
         }
-      } else {
-        ctx.beginPath();
-        ctx.arc(px, py, small ? 11 : 9, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(${palette.pulseRgb},.26)`;
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
       }
-
-      // Soft warm beacon aura behind the pin.
-      const pinGlow = ctx.createRadialGradient(px, py, 1, px, py, small ? 13 : 10);
-      pinGlow.addColorStop(0, `rgba(${palette.pulseRgb},.42)`);
-      pinGlow.addColorStop(1, `rgba(${palette.pulseRgb},0)`);
-      ctx.fillStyle = pinGlow;
-      ctx.beginPath(); ctx.arc(px, py, small ? 13 : 10, 0, Math.PI * 2); ctx.fill();
-
-      // Core jewel pin.
+      // Refined hollow instrument ring (no loud red filled ball).
       ctx.beginPath();
-      ctx.arc(px, py, small ? 6 : 3.6, 0, Math.PI * 2);
-      if (precise) { ctx.fillStyle = palette.pin; ctx.fill(); }
-      ctx.strokeStyle = precise ? palette.pinRing : palette.edge; ctx.lineWidth = 1.65; ctx.stroke();
-      if (precise && small) {
-        ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2);
-        ctx.fillStyle = '#fff6eb'; ctx.fill();
-      }
+      ctx.arc(px, py, small ? 6 : 4, 0, Math.PI * 2);
+      ctx.strokeStyle = precise ? '#fff8ee' : palette.edge;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     }
-    const label = country || (marker ? cc : '');
+    const label = marker && /^[A-Z]{2}$/.test(cc) ? `${flagEmoji(cc)} ${cc}` : '';
     if (!cameraMoving && label && width > 32) {
       ctx.font = '600 12.5px sans-serif';
       const w = Math.min(width - 8, ctx.measureText(label).width + 20);
       const limit = (v: number, max: number) => Math.max(3, Math.min(max, v));
       const right = !bounds || width - bounds.right >= bounds.left;
       const edge = marker ? (right ? Math.max(px, bounds?.right ?? px) : Math.min(px, bounds?.left ?? px)) : cx;
-      const gap = small ? 21 : 11;
+      const gap = small ? 20 : 10;
       const tx = limit(right ? edge + gap : edge - gap - w, width - w - 3);
       const ty = limit(marker ? py - (small ? 29 : 21) : cy + r - 24, height - 26);
       if (marker && small) {
         ctx.beginPath(); ctx.moveTo(px + (right ? 6 : -6), py - 3); ctx.lineTo(right ? tx : tx + w, ty + 11.5);
         ctx.strokeStyle = palette.leader; ctx.lineWidth = 1.1; ctx.stroke();
       }
-      ctx.save();
-      ctx.shadowColor = palette.pillShadow;
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 3;
+      ctx.beginPath(); ctx.roundRect(tx, ty + 2, w, 23, 11.5);
+      ctx.fillStyle = palette.pillShadow; ctx.fill();
       ctx.beginPath(); ctx.roundRect(tx, ty, w, 23, 11.5);
       ctx.fillStyle = palette.pillBg; ctx.fill();
-      ctx.restore();
-      ctx.beginPath(); ctx.roundRect(tx, ty, w, 23, 11.5);
       ctx.strokeStyle = palette.pillBorder; ctx.lineWidth = 0.85; ctx.stroke();
       ctx.fillStyle = palette.pillText; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(label, tx + w / 2, ty + 11.5, w - 10);
@@ -422,6 +494,5 @@ export function drawShuffleGlobe(
     ctx.globalAlpha = 1;
   }
 
-  // Keep animating smoothly for ambient cloud drift and radio pulse when live and not still.
-  return cameraMoving || (!still && Boolean(stationId || searching));
+  return cameraMoving || (!still && Boolean(stationId || searching || aiming));
 }

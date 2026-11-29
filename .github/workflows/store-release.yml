@@ -18,7 +18,7 @@ on:
       version:
         description: Marketing version
         type: string
-        default: '1.0.1'
+        default: '1.0.2'
         required: true
       build_number:
         description: Integer version code or Apple build number
@@ -53,7 +53,7 @@ jobs:
             operation="upload"
             run_android="true"
             run_ios="true"
-            run_macos="false"
+            run_macos="true"
           else
             version="${{ inputs.version }}"
             build_number="${{ inputs.build_number }}"
@@ -139,9 +139,17 @@ jobs:
         if: steps.meta.outputs.run_macos == 'true' && (steps.meta.outputs.operation == 'build' || steps.meta.outputs.operation == 'upload')
         run: scripts/store-build.sh macos
 
-      - name: Upload Mac App Store installer
+      - name: Upload Mac App Store installer to TestFlight
         if: steps.meta.outputs.run_macos == 'true' && steps.meta.outputs.operation == 'upload'
-        run: /opt/homebrew/bin/asc builds upload --app-id "$APPLE_APP_ID" --file airwave/target/store/RoamRadio.pkg --platform macos --version "$EXACT_VERSION" --build-number "$EXACT_BUILD_NUMBER" --wait
+        run: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:$PATH"
+          asc builds upload --app-id "$APPLE_APP_ID" --file airwave/target/store/RoamRadio.pkg --platform macos --version "$EXACT_VERSION" --build-number "$EXACT_BUILD_NUMBER" --wait
+          build_id=$(asc builds list --app-id "$APPLE_APP_ID" --platform macos --version "$EXACT_VERSION" |
+            jq -er --arg n "$EXACT_BUILD_NUMBER" '.data[] | select(.buildNumber == $n and .processingState == "VALID") | .id' || true)
+          if [[ -n "$build_id" ]]; then
+            asc builds add-beta-group --build-id "$build_id" --beta-group-id "$TESTFLIGHT_PUBLIC_GROUP_ID" || true
+          fi
 
       - name: Submit existing Apple build for App Review
         if: (steps.meta.outputs.run_ios == 'true' || steps.meta.outputs.run_macos == 'true') && steps.meta.outputs.operation == 'submit'

@@ -45,6 +45,16 @@ shape Footprint
 shape Prefs
   regions: string[]
   genre: string
+  tuningStatic: bool
+  globeTheme: string
+
+shape GlobeAim
+  lat: number
+  lon: number
+  moving: bool
+  cc: string
+  exact: bool
+  label: string
 
 shape Reply
   ok: bool
@@ -74,26 +84,37 @@ keyframes pulse
   from opacity=0.45
   to opacity=1
 
-keyframes skyDrift
-  from translate="-4% 1%"
-  to translate="4% -1%"
-
 keyframes meterBeat
-  from scale="1 0.28"
-  to scale="1 1"
+  0% scale="1 0.22"
+  45% scale="1 0.48"
+  100% scale="1 0.22"
 
 keyframes iconIn
   from opacity=0 scale=0.72
 keyframes fadeSlideIn
   from opacity=0 translate="0 4px"
   to opacity=1 translate="0 0"
-keyframes onAirBeat
-  0% scale="1 0.45"
-  18% scale="1 0.95"
-  38% scale="1 0.55"
-  56% scale="1 0.78"
-  78% scale="1 0.32"
-  100% scale="1 0.45"
+keyframes onAirBeatA
+  0% scale="1 0.34"
+  20% scale="1 0.96"
+  42% scale="1 0.44"
+  68% scale="1 0.82"
+  86% scale="1 0.26"
+  100% scale="1 0.34"
+keyframes onAirBeatB
+  0% scale="1 0.52"
+  16% scale="1 0.28"
+  38% scale="1 1"
+  62% scale="1 0.42"
+  82% scale="1 0.86"
+  100% scale="1 0.52"
+keyframes onAirBeatC
+  0% scale="1 0.26"
+  26% scale="1 0.88"
+  48% scale="1 0.36"
+  70% scale="1 0.98"
+  88% scale="1 0.48"
+  100% scale="1 0.26"
 
 fn regionName(k: string): string =
   k == "asia" ? t("region-asia") : k == "europe" ? t("region-europe") : k == "africa" ? t("region-africa") : k == "americas" ? t("region-americas") : t("region-oceania")
@@ -112,6 +133,12 @@ fn placeName(country: string): string =
 
 fn filterSelected(group: string, key: string, regions: string[], genre: string): bool =
   group == "genre" ? genre == key : key == "all" ? regions.length == 0 : regions.includes(key)
+
+fn themeName(k: string): string =
+  k == "soyuz" ? t("theme-soyuz-name") : k == "field" ? t("theme-field-name") : k == "pure" ? t("theme-pure-name") : t("theme-jewel-name")
+
+fn themeSub(k: string): string =
+  k == "soyuz" ? t("theme-soyuz-sub") : k == "field" ? t("theme-field-sub") : k == "pure" ? t("theme-pure-sub") : t("theme-jewel-sub")
 
 component App
   state wantPlay = false
@@ -133,7 +160,8 @@ component App
   state historyOffset = 0
   state historyKey: option<string> = none
   state sheetOpen = false
-  state easternLight = false
+  state settingsOpen = false
+  state settingsOffset = 0
   state toastText = ""
   state toastAct = ""
   state toastRev = 0
@@ -154,15 +182,34 @@ component App
   state sheetFocusId = ""
   state regionKeys: string[] = ["all", "asia", "europe", "africa", "americas", "oceania"]
   state genreKeys: string[] = ["all", "pop", "jazz", "classical", "rock", "electronic", "news", "folk"]
+  state themeKeys: string[] = ["jewel", "soyuz", "field", "pure"]
   state nowMs = 0
   state volume = 100
   state muted = false
+  state tuningStatic = true
+  state globeTheme = "jewel"
+  state staticTimedOut = false
+  state staticRev = 0
+  state prefsAdopted = false
   state globeDragX = 0
   state globeDragY = 0
+  state globeDragDist = 0
   state globeHeld = false
   state globeRelease = 0
   state globeVx = 0
   state globeVy = 0
+  state globeAiming = false
+  state globeSettling = false
+  state globeDragged = false
+  state aimPoll = 0
+  state aimStillTicks = 0
+  state aimMode = false
+  state aimLat = 0
+  state aimLon = 0
+  state aimOriginCc = ""
+  state aimOriginLabel = ""
+  state aimOriginExact = false
+  state aimFallbackNotified = false
 
   resource time = exactTime() as shape Time else empty()
   resource page = exactPage() as shape Page else empty()
@@ -202,9 +249,18 @@ component App
   derive showStation = hasCurrent and confirmedId == currentId and not tuning and not autoPending
   derive faceId = match faceStation { case some(s) => s.id, case none => "" }
   derive scanning = tuning or autoPending or (not showStation and wantPlay and (status == "loading" or status == "reconnecting"))
-  derive skyWash = "linear-gradient(90deg, skyEdge 0%, skyGlow 58%, sky 100%)"
-  derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not sheetOpen
-  derive skyAnimation = radioVisible and playing and showStation and not still ? "skyDrift 25s ease-in-out infinite alternate" : "none"
+  // Globe begins decelerating to the chosen station as soon as coordinates arrive (parallel to audio buffering).
+  derive globeSearching = (tuning or autoPending) and not aimMode
+  derive globeStation = hasCurrent and not tuning and not autoPending ? current : faceStation
+  derive globeId = match globeStation { case some(s) => s.id, case none => "" }
+  derive globeLat = match globeStation { case some(s) => s.lat, case none => 0 }
+  derive globeLon = match globeStation { case some(s) => s.lon, case none => 0 }
+  derive globeHasCoord = match globeStation { case some(s) => s.hasCoordinates, case none => false }
+  derive globeCc = match globeStation { case some(s) => s.countryCode, case none => "" }
+  derive globeCountry = match globeStation { case some(s) => s.country, case none => "" }
+  derive anySheetOpen = sheetOpen or settingsOpen
+  derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not anySheetOpen
+  derive skyAnimation = "none"
   derive shuffleLocked = scanning or buffering or (wantPlay and status == "reconnecting")
   derive favoriteDisabled = not showStation or favoritesPending or pending(savedList)
   derive stationTags = match faceStation { case some(s) => s.tags, case none => [] }
@@ -230,7 +286,9 @@ component App
     .concat(regionKeys.map((k) => `region-${k}`))
     .concat(genreKeys.map((k) => `genre-${k}`))
     .concat(["apply-sheet"]))
+  derive picked = aimMode ? pickedAim : pickedShuffle
   derive pickedRev = match first(picked) { case some(p) => p.rev, case none => -1 }
+  derive playStatic = tuningStatic and (scanning or buffering) and not staticTimedOut and not muted and radioVisible
   derive failedPlayer = status == "failed" and not autoPending and not tuning
   derive listStatus = (tuning or autoPending ? ""
     : playing ? t("row-playing")
@@ -247,16 +305,23 @@ component App
   resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty() transient
   resource prefs = loadPrefs() as shape Prefs else empty()
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
-  resource picked = shuffleStation(dialRev, regions, genre, sweepExclude, isZh) when tuning as shape DialPick[] else empty()
+  resource pickedShuffle = shuffleStation(dialRev, regions, genre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
+  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, genre, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
+  resource aimState = globeAimState(aimPoll, isZh) when globeSettling as shape GlobeAim else empty()
 
   mutation savedList as shape Reply queue refreshes favs, savedIds
   mutation logged as shape Reply queue refreshes foot
   mutation savedPrefs as shape Reply refreshes prefs
+  mutation brokenMark as shape Reply queue
 
   task landing when tuning and pickedRev == dialRev key=dialRev
     after(80, lockIn)
-  task gaveUp when tuning and dialRev > 0 and picked.length == 0 and not pending(picked)
+  task gaveUp when tuning and dialRev > 0 and picked.length == 0 and not pending(pickedShuffle) and not pending(pickedAim)
     after(4000, stopTuning)
+  task aimCheck when globeSettling
+    every(150, pollAim)
+  task staticLimit when playStatic key=staticRev
+    after(2800, stopStatic)
   task toastBye when toastOn and toastAct == "" key=toastRev
     after(2600, clearToast)
   task toastByeAct when toastOn and toastAct != "" key=toastRev
@@ -264,14 +329,14 @@ component App
   task reconnect when status == "reconnecting" and wantPlay key=reconnectTry
     after(1500, tryReconnect)
   task startup when status == "loading" and wantPlay key=mediaRev
-    after(12000, streamTimeout)
+    after(8000, streamTimeout)
   task mediaPause when hostPausePending key=mediaRev
     after(50, pausePlayback)
   task restore when canRestore
     after(1, restoreLast)
   task skipOn when autoPending and wantPlay
     after(900, autoSkip)
-  task adoptPrefs when prefs.regions.length > 0 or prefs.genre != ""
+  task adoptPrefs when not prefsAdopted and not pending(prefs)
     after(1, applyPrefs)
 
   action step
@@ -348,10 +413,17 @@ component App
     toastAct = ""
 
   action applyPrefs
+    prefsAdopted = true
     if prefs.regions.length > 0
       regions = prefs.regions
     if prefs.genre != ""
       genre = prefs.genre
+    tuningStatic = prefs.tuningStatic
+    if prefs.globeTheme != ""
+      globeTheme = prefs.globeTheme
+
+  action stopStatic
+    staticTimedOut = true
 
   action tune
     if not shuffleLocked
@@ -364,9 +436,53 @@ component App
     autoLeft = 2
     attempted = []
 
+  action clearAim
+    aimMode = false
+    aimOriginCc = ""
+    aimOriginLabel = ""
+    aimOriginExact = false
+    aimFallbackNotified = false
+
   action sweep(exclude: string[])
     if toastAct != ""
       clearToast()
+    clearAim()
+    globeAiming = false
+    globeSettling = false
+    aimStillTicks = 0
+    staticTimedOut = false
+    staticRev = staticRev + 1
+    hostPausePending = false
+    tuning = true
+    dialRev = dialRev + 1
+    sweepExclude = exclude
+
+  action sweepAt(lat: number, lon: number, cc: string, exact: bool, label: string)
+    if toastAct != ""
+      clearToast()
+    resetReplacements()
+    aimMode = true
+    aimLat = lat
+    aimLon = lon
+    aimOriginCc = cc
+    aimOriginExact = exact
+    aimOriginLabel = label
+    aimFallbackNotified = false
+    staticTimedOut = false
+    staticRev = staticRev + 1
+    hostPausePending = false
+    tuning = true
+    dialRev = dialRev + 1
+    sweepExclude = currentId != "" ? [currentId] : []
+
+  action retryAim(exclude: string[])
+    if toastAct != ""
+      clearToast()
+    globeAiming = false
+    globeSettling = false
+    aimStillTicks = 0
+    staticTimedOut = false
+    staticRev = staticRev + 1
     hostPausePending = false
     tuning = true
     dialRev = dialRev + 1
@@ -389,7 +505,10 @@ component App
               if p.note == "offline"
                 showToast(t("toast-network"), "retune")
               else if p.note == "empty"
-                showToast(t("toast-empty"), "filters")
+                if aimMode
+                  showToast(t("toast-aim-empty"), "retune")
+                else
+                  showToast(t("toast-empty"), "filters")
       case none
         tuning = false
         finishEmptySweep()
@@ -423,6 +542,7 @@ component App
     mediaRev = mediaRev + 1
 
   action play(s: Station)
+    clearAim()
     namedPlayback = true
     autoLeft = 0
     start(s, [])
@@ -458,8 +578,6 @@ component App
   action started(attempt: number)
     if attempt == mediaRev and wantPlay and (status == "loading" or status == "reconnecting" or status == "playing")
       hostPausePending = false
-      if confirmedId != currentId
-        easternLight = not easternLight
       confirmedId = currentId
       status = "playing"
       errorCode = ""
@@ -469,6 +587,9 @@ component App
           case some(s)
             heard = true
             send logged = pushRecent(s, time.epochAtZero + performanceNow())
+            if aimMode and aimOriginExact and not aimFallbackNotified and aimOriginCc != "" and s.countryCode != "" and s.countryCode != aimOriginCc
+              aimFallbackNotified = true
+              showToast(t("toast-nearby", from=aimOriginLabel, to=placeName(s.country)), "")
           case none
 
   action hostPaused(attempt: number)
@@ -525,6 +646,8 @@ component App
     hostPausePending = false
     status = "failed"
     errorCode = code
+    if currentId != "" and code != "not-allowed"
+      send brokenMark = markBroken(currentId, code, time.epochAtZero + performanceNow())
     if autoLeft > 0 and not tuning
       autoPending = true
     else
@@ -534,7 +657,10 @@ component App
     if autoPending and wantPlay
       autoPending = false
       autoLeft = autoLeft - 1
-      sweep(attempted)
+      if aimMode
+        retryAim(attempted)
+      else
+        sweep(attempted)
 
   action retry
     autoLeft = namedPlayback ? 0 : 2
@@ -560,15 +686,57 @@ component App
     sheetOffset = 0
 
   action dragGlobe(dx: number, dy: number)
-    globeHeld = true
-    globeDragX = globeDragX + dx
-    globeDragY = globeDragY + dy
+    if not (scanning and not aimMode)
+      globeHeld = true
+      globeDragX = globeDragX + dx
+      globeDragY = globeDragY + dy
+      if not globeAiming
+        let nextDist = globeDragDist + max(dx, -dx) + max(dy, -dy)
+        globeDragDist = nextDist
+        if nextDist > 8
+          globeAiming = true
+          globeDragged = true
+          globeSettling = false
+          aimStillTicks = 0
+          autoPending = false
 
   action releaseGlobe(vx: number, vy: number)
-    globeHeld = false
-    globeVx = vx
-    globeVy = vy
-    globeRelease = globeRelease + 1
+    if not (scanning and not aimMode)
+      globeHeld = false
+      globeVx = vx
+      globeVy = vy
+      globeRelease = globeRelease + 1
+      globeDragDist = 0
+      if globeAiming
+        globeSettling = true
+        aimStillTicks = 0
+        aimPoll = aimPoll + 1
+
+  action dragLon(dx: number, dy: number)
+    dragGlobe(dx, 0)
+
+  action releaseLon(vx: number, vy: number)
+    releaseGlobe(0, 0)
+
+  action dragLat(dx: number, dy: number)
+    dragGlobe(0, dy)
+
+  action releaseLat(vx: number, vy: number)
+    releaseGlobe(0, 0)
+
+  action pollAim
+    if not pending(aimState) and aimState.cc != ""
+      if not aimState.moving
+        if aimStillTicks >= 1
+          globeSettling = false
+          globeAiming = false
+          aimStillTicks = 0
+          sweepAt(aimState.lat, aimState.lon, aimState.cc, aimState.exact, aimState.label)
+        else
+          aimStillTicks = aimStillTicks + 1
+      else
+        aimStillTicks = 0
+    aimPoll = aimPoll + 1
 
   action setVolume(value: number)
     let next = max(0, min(100, round(value)))
@@ -597,11 +765,42 @@ component App
     sheetOpen = false
     focus("open-filter")
 
+  action openSettings
+    settingsOffset = 0
+    settingsOpen = true
+    focus("settings-close")
+
+  action closeSettings
+    settingsOffset = 0
+    settingsOpen = false
+    focus("open-settings")
+
+  action dragSettings(dx: number, dy: number)
+    settingsOffset = max(0, settingsOffset + dy)
+
+  action releaseSettings(vx: number, vy: number)
+    if settingsOffset >= 64 or (settingsOffset >= 16 and vy > 500)
+      closeSettings()
+    settingsOffset = 0
+
+  action selectTheme(key: string)
+    globeTheme = key
+    send savedPrefs = savePrefs(regions, genre, tuningStatic, key)
+
+  action toggleTuningStatic
+    let next = not tuningStatic
+    tuningStatic = next
+    send savedPrefs = savePrefs(regions, genre, next, globeTheme)
+
   action sheetFocus(e: FocusEvent)
     sheetFocusId = e.target
 
   action sheetKeys(k: string, e: KeyboardEvent)
-    if sheetOpen
+    if settingsOpen
+      if k == "Escape"
+        preventDefault()
+        closeSettings()
+    else if sheetOpen
       if k == "Escape"
         preventDefault()
         cancelSheet()
@@ -630,7 +829,7 @@ component App
     focus("open-filter")
     regions = draftRegions
     genre = draftGenre
-    send savedPrefs = savePrefs(draftRegions, draftGenre)
+    send savedPrefs = savePrefs(draftRegions, draftGenre, tuningStatic, globeTheme)
     resetReplacements()
     sweep([currentId])
 
@@ -659,8 +858,11 @@ component App
             nexttrack=tune
             error=playbackFailed(attempt)
 
+      if playStatic
+        audio id="tuning-static" testId="tuning-static" src="assets/tuning-static.mp3" paused=false loop=true volume=(muted ? 0 : (volume / 100) * 0.24)
+
       column flex=1 min-height=0 min-width=0 testId="app-content"
-        view flex=1 min-height=0 min-width=0 position="relative" display="flex" testId="panels" inert=sheetOpen
+        view flex=1 min-height=0 min-width=0 position="relative" display="flex" testId="panels" inert=anySheetOpen
           for t in nav.tabs key=t.name
             view role="tabpanel" id=`panel-${t.name}` flex=1 min-height=0 min-width=0 overflow="hidden"
               display=(nav.tab == t.name ? "flex" : "none")
@@ -668,39 +870,45 @@ component App
                 TabContent(flat=(page.platform == "android"), routeId=`${e.id}`)
 
                   if e.name == "radio"
-                    column id="radio-viewport" position="relative" flex=1 min-height=0 overflow="hidden" background-color="sky" background-image=skyWash
-                      view position="absolute" inset=0 pointer-events="none" aria-hidden=true
-                        animation=skyAnimation
-                        view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 32% 48%, skyBloom, transparent)" opacity=(easternLight ? 0 : 1) transition=(still ? "none" : "opacity 2s ease-in-out")
-                        view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 68% 48%, skyBloom, transparent)" opacity=(easternLight ? 1 : 0) transition=(still ? "none" : "opacity 2s ease-in-out")
+                    column id="radio-viewport" position="relative" flex=1 min-height=0 overflow="hidden" background-color="paper"
 
                       row position="relative" align-items="center" justify-content="space-between" width="100%"
                         max-width=(wide ? 1200 : "100%") margin=(wide ? "0 auto" : "0") box-sizing="border-box"
                         padding=(wide ? "18px 40px 8px" : "4px 22px")
                         text localeName font-size=(wide ? "min(-exact-title2, 24px)" : "min(-exact-title3, 21px)") font-weight=700 color="ink" testId="locale-title"
-                        button id="open-filter" -exact-press-scale=0.96 press=openSheet testId="open-filter" appearance="none" padding=0
-                          row align-items="center" gap=6 min-height=44 padding="0 16px" border-radius=22 background-color="glassControl"
-                            text filterLabel font-size="min(-exact-footnote, 13px)" font-weight=600 color="ink" testId="filter-label"
-                            text "⌄" font-size="0.875rem" color="ink"
+                        row align-items="center" gap=8
+                          button id="open-filter" -exact-press-scale=0.96 press=openSheet testId="open-filter" appearance="none" padding=0
+                            row align-items="center" gap=6 min-height=44 padding="0 16px" border-radius=22 background-color="glassControl"
+                              text filterLabel font-size="min(-exact-footnote, 13px)" font-weight=600 color="ink" testId="filter-label"
+                              text "⌄" font-size="0.875rem" color="ink"
+                          button id="open-settings" -exact-press-scale=0.94 press=openSettings testId="open-settings" appearance="none" padding=0 aria-label=t("settings-aria")
+                            view width=44 height=44 border-radius=22 background-color="glassControl" display="flex" align-items="center" justify-content="center"
+                              svg viewBox="0 0 24 24" width=18 height=18 pointer-events="none" aria-hidden=true
+                                path d="M4 8h16M4 16h16" stroke="ink" stroke-width=1.8 stroke-linecap="round"
+                                circle cx=9 cy=8 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
+                                circle cx=15 cy=16 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
 
                       view position="relative" display="flex" flex=1 min-height=0 width="100%"
                         flex-direction=(wide ? "row" : "column") align-items=(wide ? "center" : "stretch") justify-content="center"
                         max-width=(wide ? 1160 : "100%") margin=(wide ? "0 auto" : "0") box-sizing="border-box"
                         padding=(wide ? "0 48px 84px" : "0") gap=(wide ? 48 : 0)
 
-                        column width="100%" flex=1 min-height=0 min-width=0 height=(wide ? "100%" : "auto") align-items="center" justify-content="center" position="relative" overflow="hidden"
-                          view position="relative" width="100%" height="100%" max-height=(wide ? "min(520px, 68vh)" : 266) max-width=(wide ? 520 : "100%")
+                        column width="100%" flex=1 min-height=0 min-width=0 height=(wide ? "100%" : "auto") box-sizing="border-box" padding=(wide ? "0" : "10px 16px 14px") align-items="center" justify-content="center" position="relative" overflow="hidden"
+                          view position="relative" width="100%" height="100%" max-height=(wide ? "min(560px, 72vh)" : 390) max-width=(wide ? 560 : 390)
                             touch-action="none" pan=dragGlobe panrelease=releaseGlobe testId="shuffle-globe" aria-label=t("globe-aria")
                             if page.platform == "android"
                               view hatch="radio-globe" position="absolute" inset=0 pointer-events="none" aria-hidden=true
-                                data-search=(scanning ? "yes" : "no") data-still=(still or not radioVisible ? "yes" : "no") data-theme=(media.prefersColorScheme == "dark" ? "dark" : "light")
-                                data-station=(showFaceInfo ? faceId : "") data-country=(showFaceInfo ? curCountryCode : "") data-label=(showFaceInfo ? stationCountry : "")
-                                data-lat=(showFaceInfo and hasCoordinates ? curLat.toFixed(6) : "") data-lon=(showFaceInfo and hasCoordinates ? curLon.toFixed(6) : "")
+                                data-search=(globeSearching ? "yes" : "no") data-still=(still or not radioVisible ? "yes" : "no") data-theme=(media.prefersColorScheme == "dark" ? "dark" : "light")
+                                data-station=globeId data-country=globeCc data-label=globeCountry
+                                data-lat=(globeHasCoord ? globeLat.toFixed(6) : "") data-lon=(globeHasCoord ? globeLon.toFixed(6) : "")
                             else
-                              canvas surface=shuffleGlobe(scanning, (showFaceInfo ? faceId : ""), (showFaceInfo ? curLat : 0), (showFaceInfo ? curLon : 0), (showFaceInfo and hasCoordinates), (showFaceInfo ? curCountryCode : ""), (showFaceInfo ? stationCountry : ""), (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                              canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, globeCountry, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, (globeAiming or (aimMode and (tuning or autoPending))), isZh, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                              if globeTheme != "pure"
+                                view position="absolute" top=0 left="14%" right="14%" height="15%" touch-action="none" pan=dragLon panrelease=releaseLon testId="lon-drum" aria-hidden=true
+                                view position="absolute" top="15%" bottom="10%" left=0 width="15%" touch-action="none" pan=dragLat panrelease=releaseLat testId="lat-drum" aria-hidden=true
 
                         column flex-shrink=0 width=(wide ? "min(420px, 42vw)" : "100%") max-height=(wide ? "calc(100% - 24px)" : "calc(100% - min(144px, 45%))") min-height=0 background-color="paper"
-                          border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
+                          border-top-left-radius=(wide ? 28 : 0) border-top-right-radius=(wide ? 28 : 0)
                           border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
                           box-shadow=(not wide ? "none" : media.prefersColorScheme == "dark" ? "0 22px 54px rgba(2,12,24,.45)" : "0 18px 48px rgba(18,64,98,.12)")
                           border-width=(wide ? 1 : 0) border-style="solid" border-color=`light-dark(rgba(255,255,255,.65), rgba(160,210,240,.14))`
@@ -711,11 +919,13 @@ component App
                                 if scanning or buffering or playing
                                   row width=16 height=14 align-items="flex-end" justify-content="center" gap=2 aria-hidden=true testId="signal-bars"
                                     for i in [0, 1, 2] key=i
-                                      view width=3 height=(i == 1 ? 14 : i == 0 ? 8 : 11) border-radius=2 background-color="brandDeep"
+                                      view width=3 height=14 border-radius=2 background-color=(scanning or buffering ? "amber" : "brandDeep")
                                         transform-origin="50% 100%"
                                         animation=(still or not radioVisible ? "none" : scanning or buffering
-                                          ? `meterBeat ${(430 + i * 110).toFixed(0)}ms ease-in-out ${(-i * 173).toFixed(0)}ms infinite alternate`
-                                          : `onAirBeat ${(780 + i * 130).toFixed(0)}ms ease-in-out ${(-i * 230).toFixed(0)}ms infinite`)
+                                          ? `meterBeat 720ms ease-in-out ${(-300 + i * 150).toFixed(0)}ms infinite`
+                                          : i == 0 ? "onAirBeatA 670ms ease-in-out infinite"
+                                          : i == 1 ? "onAirBeatB 890ms ease-in-out infinite"
+                                          : "onAirBeatC 1130ms ease-in-out infinite")
                                 else
                                   view width=7 height=7 border-radius=4 background-color=lampColor testId="lamp"
                                 text statusLabel font-size="min(-exact-caption1, 12px)" color="muted" font-weight=600 testId="status-label" aria-live="polite"
@@ -739,7 +949,7 @@ component App
                                     text coordinates font-size="min(-exact-caption1, 12px)" font-variant-numeric="tabular-nums" color="muted" testId="station-coordinates"
                                       animation=(still ? "none" : "fadeSlideIn 220ms ease-out both")
                                 else if scanning
-                                  text t("tuning-sub") font-size="min(-exact-footnote, 13px)" color="muted"
+                                  text (aimMode and aimOriginLabel != "" ? t("tuning-country", country=aimOriginLabel) : t("tuning-sub")) font-size="min(-exact-footnote, 13px)" color="muted"
                                 else if not hasCurrent
                                   text t("standby-sub") font-size="min(-exact-footnote, 13.5px)" color="muted" line-height=1.45
                               column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 justify-content="center" testId="tag-space"
@@ -751,38 +961,41 @@ component App
                                     button -exact-press-scale=0.96 press=tune testId="player-next" t("next") font-size="min(-exact-subheadline, 15px)"
                                 else if showFaceInfo and stationTags.length > 0
                                   StationTags(tags=stationTags)
+                                else if not globeDragged and not scanning and not hasCurrent
+                                  text t("globe-cue") font-size="0.75rem" color="muted" testId="globe-cue"
                                 else if not hasCurrent and not scanning and wide
                                   text t("shortcut-hint") font-size="0.75rem" color="muted"
 
-                              row align-items="center" justify-content="space-between" gap=12
-                                button -exact-press-scale=0.96 press=toggleFav disabled=favoriteDisabled testId="fav-button" opacity=(favoriteDisabled ? 0.85 : 1) appearance="none" padding=0 background-color="transparent" aria-label=t("fav-aria") aria-pressed=isFav
-                                  view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
+                              row align-items="center" justify-content="center" gap=28 padding-top=2
+                                button -exact-press-scale=0.95 press=toggleFav disabled=favoriteDisabled testId="fav-button" opacity=(favoriteDisabled ? 0.55 : 1) appearance="none" padding=0 background-color="transparent" aria-label=t("fav-aria") aria-pressed=isFav
+                                  view width=50 height=50 border-radius=25 display="flex" align-items="center" justify-content="center"
                                     background-color="chipBg"
                                     if scanning
                                       view testId="fav-busy" opacity=0.36 animation=(still ? "none" : "pulse 1s ease-in-out infinite alternate") aria-hidden=true
-                                        FavoriteHeart(filled=false, size=24)
+                                        FavoriteHeart(filled=false, size=22)
                                     else
-                                      FavoriteHeart(filled=isFav, size=25)
-                                button -exact-press-scale=0.96 press=tune disabled=shuffleLocked flex=1 min-width=0 testId="shuffle" appearance="none" padding=0 background-color="transparent" aria-label=t("shuffle-aria") aria-keyshortcuts="ArrowRight"
-                                  column height=54 border-radius=27 align-items="center" justify-content="center"
-                                    background-color=(shuffleLocked ? "chipBg" : "brand")
-                                    box-shadow=(shuffleLocked ? "none" : "0 8px 20px rgba(255,128,71,.28)")
-                                    text (buffering ? t("status-buffering") : shuffleLocked ? t("shuffle-busy") : t("shuffle")) font-size="min(-exact-title3, 20px)" font-weight=700 color=(shuffleLocked ? "muted" : "brandInk")
-                                button -exact-press-scale=0.96 press=togglePlay disabled=scanning testId="play-toggle" appearance="none" padding=0 background-color="transparent"
-                                  aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(scanning ? 0.85 : 1)
+                                      FavoriteHeart(filled=isFav, size=22)
+                                button -exact-press-scale=0.95 press=togglePlay disabled=scanning testId="play-toggle" appearance="none" padding=0 background-color="transparent"
+                                  aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(scanning ? 0.65 : 1)
                                   view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
-                                    background-color="chipBg"
+                                    background-color=(scanning ? "chipBg" : "ink")
                                     transition=(still ? "none" : "background-color 180ms ease")
                                     if scanning
                                       view testId="play-busy" opacity=0.36 animation=(still ? "none" : "pulse 1s ease-in-out infinite alternate") aria-hidden=true
-                                        view width=15 height=18 margin-left=3 background-color="ink" clip-path="polygon(0 0,100% 50%,0 100%)"
+                                        view width=14 height=17 margin-left=3 background-color="ink" clip-path="polygon(0 0,100% 50%,0 100%)"
                                     else if wantPlay
                                       row gap=5 animation=(still ? "none" : "iconIn 180ms ease both")
-                                        view width=5 height=18 border-radius=1.5 background-color="ink"
-                                        view width=5 height=18 border-radius=1.5 background-color="ink"
+                                        view width=4.5 height=17 border-radius=1.5 background-color="paper"
+                                        view width=4.5 height=17 border-radius=1.5 background-color="paper"
                                     else
-                                      view width=17 height=20 margin-left=4 background-color="ink" animation=(still ? "none" : "iconIn 180ms ease both")
+                                      view width=16 height=19 margin-left=4 background-color="paper" animation=(still ? "none" : "iconIn 180ms ease both")
                                         clip-path="polygon(0 0,100% 50%,0 100%)"
+                                button -exact-press-scale=0.95 press=tune disabled=shuffleLocked testId="shuffle" appearance="none" padding=0 background-color="transparent" aria-label=t("shuffle-aria") aria-keyshortcuts="ArrowRight" opacity=(shuffleLocked ? 0.55 : 1)
+                                  view width=50 height=50 border-radius=25 display="flex" align-items="center" justify-content="center"
+                                    background-color="chipBg"
+                                    svg viewBox="0 0 24 24" width=21 height=21 pointer-events="none" aria-hidden=true
+                                      animation=(still or not shuffleLocked ? "none" : "pulse 1s ease-in-out infinite alternate")
+                                      path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" fill="none" stroke=(shuffleLocked ? "muted" : "ink") stroke-width=2 stroke-linecap="round" stroke-linejoin="round"
 
                               if wide and page.platform == "web"
                                 row align-items="center" gap=10 padding-top=6 testId="volume-control"
@@ -872,7 +1085,7 @@ component App
                       view position="absolute" left=0 right=0 bottom=0 height="calc(84px + var(--exact-safe-area-inset-bottom))"
                         background-image="linear-gradient(to bottom, transparent, paper)" pointer-events="none" aria-hidden=true
 
-                  if toastOn and nav.tab == t.name and not sheetOpen and (toastAct == "" or e.name == "radio")
+                  if toastOn and nav.tab == t.name and not anySheetOpen and (toastAct == "" or e.name == "radio")
                     row position="absolute" left=12 right=12 top="calc(var(--exact-safe-area-inset-top) + 110px)" justify-content="center" pointer-events="none" testId="toast" aria-live="polite"
                       if toastAct != ""
                         button -exact-press-scale=0.97 press=tapToast pointer-events="auto" testId="toast-act" appearance="none" padding=0 background-color="transparent" min-width=0 max-width="100%"
@@ -886,9 +1099,9 @@ component App
                           text toastText font-size="min(-exact-footnote, 13.5px)" color="iconCream" text-align="center"
 
       if nav.tab == "radio"
-        view position="absolute" top=0 left=0 right=0 height="var(--exact-safe-area-inset-top)" background-color="sky" background-image=skyWash pointer-events="none" aria-hidden=true
+        view position="absolute" top=0 left=0 right=0 height="var(--exact-safe-area-inset-top)" background-color="paper" pointer-events="none" aria-hidden=true
 
-      row role="tablist" appearance="none" testId="tabs" inert=sheetOpen display=(sheetOpen ? "none" : "flex")
+      row role="tablist" appearance="none" testId="tabs" inert=anySheetOpen display=(anySheetOpen ? "none" : "flex")
         position="absolute" left="calc(50% - 103px)" bottom="max(10px, var(--exact-safe-area-inset-bottom))" width=206 height=58
         box-sizing="border-box" padding=4 border-radius=29 backgroundMaterial="glass"
         -exact-glass-tint=`light-dark(rgba(233,246,251,.74), rgba(40,67,90,.78))`
@@ -939,11 +1152,60 @@ component App
           column gap=8 flex-shrink=0
             button id="apply-sheet" -exact-press-scale=0.96 press=applySheet testId="apply-sheet" appearance="none" padding=0 background-color="transparent"
               view min-height=54 border-radius=27 display="flex" align-items="center" justify-content="center"
-                background-color="brand" box-shadow="0 8px 20px rgba(255,128,71,.28)"
+                background-color="brand"
                 text t("sheet-apply") font-size="min(-exact-callout, 16px)" font-weight=700 color="brandInk"
-            row justify-content="center"
-              link href="https://radio.clothpath.com/privacy/" testId="privacy-policy" min-height=36 display="flex" align-items="center"
-                text t("privacy-policy") font-size="0.8125rem" color="muted"
+
+      if settingsOpen
+        view position="absolute" inset=0 -exact-press-opacity=0.75 press=closeSettings testId="settings-scrim" aria-hidden=true
+          background-color=`light-dark(rgba(19,48,67,.36), rgba(3,13,25,.60))`
+        column position="absolute" left=0 right=0 bottom=(wide ? "max(36px, calc(50% - 260px))" : 0)
+          width=(wide ? "min(520px, calc(100% - 48px))" : "100%") margin=(wide ? "0 auto" : "0")
+          testId="settings-sheet" role=(settingsOpen ? "dialog" : "presentation") aria-modal=true aria-label=t("settings-title")
+          translate=`0px ${settingsOffset.toFixed(1)}px`
+          max-height=(wide ? "min(620px, calc(100dvh - 80px))" : "calc(100dvh - var(--exact-safe-area-inset-top) - 44px)") min-height=0 box-sizing="border-box" overflow="hidden"
+          background-color="paper" border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
+          border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
+          padding=(wide ? "0 28px 28px" : "0 22px 34px") gap=18
+          box-shadow=(wide ? "0 24px 64px rgba(10,32,52,.28)" : "0 -10px 30px rgba(42,29,21,.2)")
+          padding-bottom=(wide ? "28px" : "max(34px, calc(var(--exact-safe-area-inset-bottom) + 16px))")
+          view height=32 margin-bottom=-14 display="flex" align-items="center" justify-content="center" flex-shrink=0 touch-action="none" pan=dragSettings panrelease=releaseSettings testId="settings-grabber"
+            view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
+          row align-items="center" justify-content="space-between" gap=8 flex-shrink=0
+            text t("settings-title") font-size="min(-exact-title2, 22px)" font-weight=700 color="ink" testId="settings-title"
+            button id="settings-close" -exact-press-scale=0.96 press=closeSettings testId="settings-close" appearance="none" padding=0 background-color="transparent" aria-label=t("settings-done")
+              view min-height=40 padding="0 16px" border-radius=20 display="flex" align-items="center" justify-content="center" background-color="chipBg"
+                text t("settings-done") font-size="min(-exact-subheadline, 14px)" font-weight=600 color="ink"
+          scroll flex-shrink=1 min-height=0 overflow-x="hidden" overscroll-behavior="contain" testId="settings-scroll"
+            column gap=18
+              column gap=10
+                text t("settings-theme-heading") font-size="0.75rem" font-weight=600 color="muted"
+                row flex-wrap="wrap" gap=10
+                  for k in themeKeys key=k
+                    button id=`theme-${k}` role="radio" aria-checked=(globeTheme == k) -exact-press-scale=0.97 press=selectTheme(k) testId=`theme-${k}`
+                      appearance="none" padding=0 background-color="transparent" width="calc(50% - 5px)" min-width=0
+                      column width="100%" box-sizing="border-box" gap=8 padding="12px 12px" border-radius=18 align-items="flex-start"
+                        background-color=(globeTheme == k ? "chipBg" : "panel")
+                        border-width=1.5 border-style="solid" border-color=(globeTheme == k ? "brand" : "transparent")
+                        row width="100%" align-items="center" justify-content="space-between"
+                          ThemeGlyph(kind=k, active=(globeTheme == k))
+                          if globeTheme == k
+                            view width=8 height=8 border-radius=4 background-color="brand" aria-hidden=true
+                        column gap=2 align-items="flex-start" width="100%"
+                          text themeName(k) font-size="0.9375rem" font-weight=600 color="ink" text-align="start"
+                          text themeSub(k) font-size="0.75rem" color="muted" text-align="start" line-height=1.3
+              column gap=10
+                text t("sheet-prefs") font-size="0.75rem" font-weight=600 color="muted"
+                button id="toggle-static" role="switch" aria-checked=tuningStatic -exact-press-scale=0.98 press=toggleTuningStatic testId="toggle-static" appearance="none" padding=0 border-radius=16 background-color="transparent" width="100%"
+                  row width="100%" box-sizing="border-box" flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding="12px 14px" border-radius=16 background-color="panel"
+                    column gap=2 align-items="flex-start" flex=1 min-width=0
+                      text t("pref-static-title") font-size="0.9375rem" font-weight=600 color="ink" text-align="start"
+                      text t("pref-static-sub") font-size="0.75rem" color="muted" text-align="start" line-height=1.35
+                    view min-height=28 padding="0 12px" border-radius=14 display="flex" align-items="center" justify-content="center" flex-shrink=0
+                      background-color=(tuningStatic ? "ink" : "chipBg")
+                      text (tuningStatic ? t("pref-on") : t("pref-off")) font-size="0.75rem" font-weight=600 color=(tuningStatic ? "paper" : "muted")
+              row justify-content="center"
+                link href="https://radio.clothpath.com/privacy/" testId="privacy-policy" min-height=36 display="flex" align-items="center"
+                  text t("privacy-policy") font-size="0.8125rem" color="muted"
 
 // Android's native route owner scales incoming top-level destinations. Its
 // tab panels already switch via display; give the other hosts their route metadata.
@@ -981,11 +1243,11 @@ component BookStationDetails
         if status != ""
           row align-items="center" gap=6
             if live
-              row width=12 height=10 align-items="flex-end" justify-content="center" gap=1.5 aria-hidden=true
+              row width=12 height=11 align-items="flex-end" justify-content="center" gap=1.5 aria-hidden=true
                 for i in [0, 1, 2] key=i
-                  view width=2.5 height=(i == 1 ? 10 : i == 0 ? 6 : 8) border-radius=1.5 background-color="brandDeep"
+                  view width=2.5 height=11 border-radius=1.5 background-color="brandDeep"
                     transform-origin="50% 100%"
-                    animation=`onAirBeat ${(780 + i * 130).toFixed(0)}ms ease-in-out ${(-i * 230).toFixed(0)}ms infinite`
+                    animation=(i == 0 ? "onAirBeatA 670ms ease-in-out infinite" : i == 1 ? "onAirBeatB 890ms ease-in-out infinite" : "onAirBeatC 1130ms ease-in-out infinite")
             text status font-size="0.8125rem" font-weight=600 color="brandDeep" text-align="start" aria-live="polite" testId=(history ? "recent-play-status" : "fav-play-status")
 
 component FilterChip
@@ -996,6 +1258,29 @@ component FilterChip
     view min-height=44 padding="0 16px" border-radius=22 display="flex" align-items="center" justify-content="center"
       background-color=(selected ? "ink" : "chipBg")
       text label font-size="min(-exact-subheadline, 14px)" font-weight=(selected ? 600 : 500) color=(selected ? "paper" : "ink")
+
+component ThemeGlyph
+  props
+    kind: string
+    active: bool
+  view
+    view width=34 height=34 border-radius=10 background-color="paper" display="flex" align-items="center" justify-content="center" aria-hidden=true
+      svg viewBox="0 0 28 28" width=24 height=24 pointer-events="none"
+        if kind == "soyuz"
+          rect x=2.5 y=2.5 width=23 height=23 rx=4.5 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.4
+          rect x=8 y=5 width=12 height=2.6 rx=1.3 fill=(active ? "brand" : "muted")
+          rect x=5 y=9 width=2.6 height=11 rx=1.3 fill=(active ? "brand" : "muted")
+          circle cx=15.5 cy=15.5 r=6.2 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.4
+        else if kind == "jewel"
+          rect x=2.5 y=2.5 width=23 height=23 rx=6 fill=(active ? "chipBg" : "panel") stroke=(active ? "brand" : "muted") stroke-width=1.3
+          rect x=8.5 y=5 width=11 height=2.5 rx=1.25 fill=(active ? "brand" : "muted")
+          rect x=5 y=9.5 width=2.5 height=10.5 rx=1.25 fill=(active ? "brand" : "muted")
+          circle cx=15.4 cy=15.4 r=6.2 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.45
+        else if kind == "field"
+          circle cx=14 cy=14 r=10.5 fill="none" stroke=(active ? "brand" : "muted") stroke-width=1.1 stroke-dasharray="3 2.5"
+          circle cx=14 cy=14 r=7.2 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.5
+        else
+          circle cx=14 cy=14 r=8.2 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.5
 
 component FavoriteHeart
   props
