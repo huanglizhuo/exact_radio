@@ -97,7 +97,7 @@ internal class RadioGlobe(context: Context) : View(context), Choreographer.Frame
                 if (dark) 0x2e94d4f4 else 0x33fffcf0,
                 0x00245372,
                 if (dark) 0x5706182c else 0x3d0c3054,
-                if (dark) 0x9e030e1c else 0x85071e3a
+                if (dark) 0x9e030e1c.toInt() else 0x85071e3a.toInt()
             ),
             floatArrayOf(0f, 0.42f, 0.78f, 1f), Shader.TileMode.CLAMP)
         fresnel = RadialGradient(0f, 0f, r,
@@ -105,7 +105,7 @@ internal class RadioGlobe(context: Context) : View(context), Choreographer.Frame
                 0x008cdafc,
                 if (dark) 0x1f54aee4 else 0x2484d4f8,
                 if (dark) 0x5274ccf8 else 0x61b6eaff,
-                if (dark) 0x759ce2ff else 0x8fe2f8ff
+                if (dark) 0x759ce2ff else 0x8fe2f8ff.toInt()
             ),
             floatArrayOf(0.72f, 0.88f, 0.96f, 1f), Shader.TileMode.CLAMP)
         bounce = RadialGradient(0.62f * r, 0.62f * r, r * 0.72f,

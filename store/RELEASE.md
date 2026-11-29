@@ -9,7 +9,8 @@
 | 操作 | iOS | Android |
 | --- | --- | --- |
 | build | 生成发行签名 IPA | 生成上传密钥签名 AAB |
-| upload | 上传 IPA 至 App Store Connect，等待 Apple 处理 | 将新版本号的 AAB 发到内部测试轨道 |
+| upload | 上传 IPA 至 App Store Connect，等待处理并自动分配至 TestFlight `Public Beta` 外部测试组 | 将新版本号的 AAB 发到内部测试轨道，并自动拉取 Play 签名的 Universal APK 发布至 GitHub Release |
+| publish-apk | — | 跳过构建，直接拉取已上传至 Play 的指定构建号 Universal APK 并发布至 GitHub Release |
 | submit | 将指定版本下已处理的构建关联至同版本商店草稿，提交审核 | 将已进入内部测试的指定版本号提交到正式轨道 |
 
 每次上传使用新构建号。提交时复用测试过的构建号。iOS 的对应版本草稿、商品信息与必填声明需已在控制台就绪，Android 应用需先完成控制台建档和首次上传。Google Play 的审核及管理式发布设置会影响用户实际可见的时间。Android 正式轨道已有草稿或分阶段发布时，请先在控制台处理。

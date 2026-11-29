@@ -1,0 +1,34 @@
+name: Cleanup old releases
+on:
+  schedule:
+    # Every Sunday at 03:00 UTC (11:00 Beijing time)
+    - cron: '0 3 * * 0'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Number of latest releases (and artifacts) to keep
+        type: string
+        default: '2'
+        required: true
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: airwave-cleanup-releases
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prune old GitHub Releases and Actions artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          KEEP_RELEASES: ${{ inputs.keep || '2' }}
+        run: bash scripts/cleanup-releases.sh

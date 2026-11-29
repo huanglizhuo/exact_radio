@@ -29,9 +29,14 @@ html[lang="zh-Hans"] .landing [lang="en"]:not(#language) {display:none}
 h1 {font-size:clamp(65px,7.9vw,133px);letter-spacing:-.065em;line-height:1.02;margin:.24em 0}
 .accent {color:var(--orange)}
 .intro {color:var(--soft);font-size:clamp(17px,1.5vw,24px);max-width:25em;line-height:1.65;text-wrap:pretty}
-.listen {display:inline-flex;align-items:center;gap:14px;margin-top:clamp(22px,3vw,42px);background:var(--ink);color:white;padding:15px 25px;border-radius:50px;font-weight:650;text-decoration:none}
+.actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:clamp(22px,3vw,42px)}
+.listen {display:inline-flex;align-items:center;gap:14px;background:var(--ink);color:white;padding:15px 25px;border-radius:50px;font-weight:650;text-decoration:none}
 .listen i {width:0;height:0;border-block:6px solid transparent;border-left:10px solid #ffab7f}
 .listen:hover {background:#20505b}
+.download {display:inline-flex;align-items:center;gap:8px;padding:14px 20px;border-radius:50px;border:1px solid var(--line);font-size:15px;font-weight:600;text-decoration:none;background:transparent;color:var(--ink)}
+a.download:hover {border-color:var(--ink);background:#102f370d}
+.download.pending {color:var(--soft);border-style:dashed;cursor:default}
+.download-note {margin-top:12px;font-size:13px;color:var(--soft);max-width:34em;line-height:1.55}
 .globe {aspect-ratio:1.18;position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(at 34% 24%,#d4f3e8,#9cd7cf 60%,#71b8b6);border-radius:5px}
 .dial,.rings,.cross {position:absolute}
 .dial {inset:0;overflow:hidden}
