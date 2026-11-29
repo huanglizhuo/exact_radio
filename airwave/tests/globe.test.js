@@ -7,6 +7,7 @@ function render(cc, location, { searching = false, stationId = 'station', dark =
   let path = [];
   const ctx = {
     save() {}, clip() {}, restore() {}, clearRect() {}, beginPath() { path = []; }, closePath() {},
+    translate() {}, rotate() {}, scale() {},
     moveTo(x, y) { path.push([x, y]); }, lineTo(x, y) { path.push([x, y]); },
     stroke() { strokes.push(this.strokeStyle); },
     fill() { fills.set(this.fillStyle, path); },
@@ -17,7 +18,7 @@ function render(cc, location, { searching = false, stationId = 'station', dark =
   const [lat, lon] = location ?? [0, 0];
   const moving = draw('shuffleGlobe', [searching, stationId, lat, lon, !!location, cc, '', still, dark], ctx,
     { width: 200, height: 200, time, cause });
-  return { moving, labels, circles, fills, strokes, land: fills.get(dark ? '#819367' : '#87a06a') };
+  return { moving, labels, circles, fills, strokes, land: fills.get(dark ? '#5c785c' : '#8eb173') };
 }
 
 for (const [cc, capital, local] of [
@@ -61,7 +62,7 @@ test('the North Atlantic view shows different ground cover and a coral station p
 test('Brazil and France show country fills, Singapore gets a hollow locator in both schemes', () => {
   for (const dark of [false, true]) for (const cc of ['BR', 'FR', 'SG']) {
     const view = render(cc, null, { dark });
-    expect(view.fills.get(dark ? 'rgba(255,168,113,.13)' : 'rgba(255,150,91,.12)').length).toBeGreaterThan(2);
+    expect(view.fills.get(dark ? 'rgba(255,164,106,.21)' : 'rgba(255,140,76,.19)').length).toBeGreaterThan(2);
     expect(view.labels).toEqual([cc]);
     expect(view.circles.some(([, , r]) => r === 6)).toBe(cc === 'SG');
   }
@@ -77,8 +78,10 @@ test('the country label first appears on the settled frame, after the station pi
       const view = render('JP', [35, 139], {
         stationId: 'tokyo', still: false, time: 26 + i * 1000 / hz, cause: i ? 'frame' : 'args',
       });
-      if (!view.moving) {
+      if (view.labels.length > 0) {
         expect(view.labels).toEqual(['JP']);
+        // Ambient cloud drift and radio pulse continue when live and not still.
+        expect(view.moving).toBe(true);
         settled = true;
         break;
       }
@@ -86,6 +89,8 @@ test('the country label first appears on the settled frame, after the station pi
       sawMovingPin ||= view.fills.has('#ff845d');
     }
     expect(sawMovingPin && settled).toBe(true);
+    // Reduced motion / hidden tab stops requesting ambient frames.
+    expect(render('JP', [35, 139], { stationId: 'tokyo', still: true, time: 4000, cause: 'args' }).moving).toBe(false);
   }
 });
 

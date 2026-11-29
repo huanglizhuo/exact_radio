@@ -26,35 +26,76 @@ internal class GlobeAtlas(private val context: Context) {
     fun texture(dark: Boolean): BitmapShader = textures.getOrPut(dark) {
         val bitmap = Bitmap.createBitmap(MAP_WIDTH, MAP_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(if (dark) 0xff194661.toInt() else 0xff195b85.toInt())
+        canvas.drawColor(if (dark) 0xff144464.toInt() else 0xff1c6da2.toInt())
+
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = 0x1aaed8ea
+        // Restrained graticule: stop meridians at ±75° to avoid polar pinching.
+        paint.style = Paint.Style.STROKE
+        paint.color = if (dark) 0x14a0d6f2 else 0x17cceefc
         paint.strokeWidth = 1.2f
-        for (x in 0..8) canvas.drawLine(x * MAP_WIDTH / 8f, 0f, x * MAP_WIDTH / 8f, MAP_HEIGHT.toFloat(), paint)
-        for (y in 1..3) canvas.drawLine(0f, y * MAP_HEIGHT / 4f, MAP_WIDTH.toFloat(), y * MAP_HEIGHT / 4f, paint)
-        val path = Path()
+        val topMeridian = MAP_HEIGHT * 15f / 180f
+        val bottomMeridian = MAP_HEIGHT * 165f / 180f
+        for (x in 0..8) {
+            val mx = x * MAP_WIDTH / 8f
+            canvas.drawLine(mx, topMeridian, mx, bottomMeridian, paint)
+        }
+        for (lat in listOf(-60f, -30f, 0f, 30f, 60f)) {
+            val my = (90f - lat) * MAP_HEIGHT / 180f
+            canvas.drawLine(0f, my, MAP_WIDTH.toFloat(), my, paint)
+        }
+
+        val landPath = Path()
         val land = atlas.getJSONArray("land")
-        for (i in 0 until land.length()) append(path, land.getJSONArray(i), true)
-        paint.color = if (dark) 0xff819367.toInt() else 0xff87a06a.toInt()
-        canvas.drawPath(path, paint)
+        for (i in 0 until land.length()) append(landPath, land.getJSONArray(i), true)
+
+        // Soft turquoise coastal shelf glow around landmasses before filling land.
+        paint.style = Paint.Style.STROKE
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.color = if (dark) 0x2240a6c6 else 0x2654cee8
+        paint.strokeWidth = 22f
+        canvas.drawPath(landPath, paint)
+        paint.color = if (dark) 0x2e62c0d8 else 0x3886e4f4
+        paint.strokeWidth = 9f
+        canvas.drawPath(landPath, paint)
+
+        // Harmonized base land fill.
+        paint.style = Paint.Style.FILL
+        paint.color = if (dark) 0xff5c785c.toInt() else 0xff8eb173.toInt()
+        canvas.drawPath(landPath, paint)
+
+        // Softened natural biome layers with subtle blur for smooth Apple-Maps-like transitions.
         canvas.save()
-        canvas.clipPath(path)
+        canvas.clipPath(landPath)
+        val terrainPath = Path()
+        val terrainAlpha = if (dark) 143 else 163
+        paint.maskFilter = BlurMaskFilter(4f, BlurMaskFilter.Blur.NORMAL)
         for (i in 0 until terrain.length()) {
             val layer = terrain.getJSONObject(i)
             val rings = layer.getJSONArray("rings")
-            path.rewind()
-            for (j in 0 until rings.length()) append(path, rings.getJSONArray(j), true)
+            terrainPath.rewind()
+            for (j in 0 until rings.length()) append(terrainPath, rings.getJSONArray(j), true)
             paint.color = Color.parseColor(layer.getString(if (dark) "dark" else "light"))
-            canvas.drawPath(path, paint)
+            paint.alpha = terrainAlpha
+            canvas.drawPath(terrainPath, paint)
         }
+        paint.maskFilter = null
+        paint.alpha = 255
         canvas.restore()
-        path.rewind()
-        val borders = atlas.getJSONArray("borders")
-        for (i in 0 until borders.length()) append(path, arcs.getJSONArray(borders.getInt(i)), false)
+
+        // Delicate coastline rim highlight.
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.6f
-        paint.color = if (dark) 0x7835433e else 0x6b3a483a
-        canvas.drawPath(path, paint)
+        paint.strokeWidth = 1.4f
+        paint.color = if (dark) 0x2996ced6 else 0x3de8f8ee
+        canvas.drawPath(landPath, paint)
+
+        // Subtle country borders.
+        val borderPath = Path()
+        val borders = atlas.getJSONArray("borders")
+        for (i in 0 until borders.length()) append(borderPath, arcs.getJSONArray(borders.getInt(i)), false)
+        paint.strokeWidth = 1.25f
+        paint.color = if (dark) 0x571c302e else 0x422a4236
+        canvas.drawPath(borderPath, paint)
+
         BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
 
@@ -91,15 +132,15 @@ internal class GlobeAtlas(private val context: Context) {
     data class Country(val fills: Array<FloatArray>, val outlines: Array<FloatArray>)
 
     companion object {
-        const val MAP_WIDTH = 1536
-        const val MAP_HEIGHT = 768
+        const val MAP_WIDTH = 2048
+        const val MAP_HEIGHT = 1024
     }
 }
 
 /** A fixed geographic grid; the wrap seam has separate vertices at each texture edge. */
 internal class GlobeMesh {
-    private val columns = 90
-    private val rows = 45
+    private val columns = 108
+    private val rows = 54
     private val stride = columns + 1
     private val count = stride * (rows + 1)
     private val world = FloatArray(count * 3)

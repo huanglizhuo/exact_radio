@@ -52,6 +52,8 @@ shape Reply
 shape Media
   prefersReducedMotion: bool
   prefersColorScheme: string
+  width: number
+  height: number
 
 shape Page
   platform: string
@@ -160,6 +162,7 @@ component App
   derive isZh = time.resolvedLocale.startsWith("zh")
   derive localeName = t("app-name")
   derive still = media.prefersReducedMotion
+  derive wide = media.width >= 840 and media.height >= 500
 
   derive showingHistory = bookSelectionRoute == cur.name ? bookHistorySelected : cur.name == "history"
 
@@ -609,7 +612,7 @@ component App
         case none
 
   view
-    main testId="app" position="relative" viewport-fit="cover" width="100%" height="100%" max-width="35rem" margin="0 auto"
+    main testId="app" position="relative" viewport-fit="cover" width="100%" height="100%"
       display="flex" flex-direction="column" color="ink"
       navigationKey=`${cur.id}` navigate=follow keycapture=sheetKeys
 
@@ -631,96 +634,110 @@ component App
                 TabContent(flat=(page.platform == "android"), routeId=`${e.id}`)
 
                   if e.name == "radio"
-                    column id="radio-viewport" flex=1 min-height=0 overflow="hidden" background-color="sky" background-image=skyWash
-                      row align-items="center" justify-content="space-between" padding="4px 22px"
-                        text localeName font-size="min(-exact-title3, 21px)" font-weight=700 color="ink" testId="locale-title"
+                    column id="radio-viewport" position="relative" flex=1 min-height=0 overflow="hidden" background-color="sky" background-image=skyWash
+                      view position="absolute" inset=0 pointer-events="none" aria-hidden=true
+                        animation=skyAnimation
+                        view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 32% 48%, skyBloom, transparent)" opacity=(easternLight ? 0 : 1) transition=(still ? "none" : "opacity 2s ease-in-out")
+                        view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 68% 48%, skyBloom, transparent)" opacity=(easternLight ? 1 : 0) transition=(still ? "none" : "opacity 2s ease-in-out")
+
+                      row position="relative" align-items="center" justify-content="space-between" width="100%"
+                        max-width=(wide ? 1200 : "100%") margin=(wide ? "0 auto" : "0") box-sizing="border-box"
+                        padding=(wide ? "18px 40px 8px" : "4px 22px")
+                        text localeName font-size=(wide ? "min(-exact-title2, 24px)" : "min(-exact-title3, 21px)") font-weight=700 color="ink" testId="locale-title"
                         button id="open-filter" -exact-press-scale=0.96 press=openSheet testId="open-filter" appearance="none" padding=0
-                          row align-items="center" gap=6 min-height=44 padding="0 14px" border-radius=22 background-color="glassControl"
+                          row align-items="center" gap=6 min-height=44 padding="0 16px" border-radius=22 background-color="glassControl"
                             text filterLabel font-size="min(-exact-footnote, 13px)" font-weight=600 color="ink" testId="filter-label"
                             text "⌄" font-size="0.875rem" color="ink"
 
-                      column width="100%" flex=1 min-height=0 align-items="center" justify-content="center" position="relative" overflow="hidden"
-                        view position="absolute" inset=0 pointer-events="none" aria-hidden=true
-                          animation=skyAnimation
-                          view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 32% 48%, skyBloom, transparent)" opacity=(easternLight ? 0 : 1) transition=(still ? "none" : "opacity 2s ease-in-out")
-                          view position="absolute" inset=0 background-image="radial-gradient(50% 45% at 68% 48%, skyBloom, transparent)" opacity=(easternLight ? 1 : 0) transition=(still ? "none" : "opacity 2s ease-in-out")
-                        view position="relative" width="100%" height="100%" max-height=266 testId="shuffle-globe" aria-label=t("globe-aria")
-                          if page.platform == "android"
-                            view hatch="radio-globe" position="absolute" inset=0 pointer-events="none" aria-hidden=true
-                              data-search=(scanning ? "yes" : "no") data-still=(still or not radioVisible ? "yes" : "no") data-theme=(media.prefersColorScheme == "dark" ? "dark" : "light")
-                              data-station=(showFaceInfo ? faceId : "") data-country=(showFaceInfo ? curCountryCode : "") data-label=(showFaceInfo ? stationCountry : "")
-                              data-lat=(showFaceInfo and hasCoordinates ? curLat.toFixed(6) : "") data-lon=(showFaceInfo and hasCoordinates ? curLon.toFixed(6) : "")
-                          else
-                            canvas surface=shuffleGlobe(scanning, (showFaceInfo ? faceId : ""), (showFaceInfo ? curLat : 0), (showFaceInfo ? curLon : 0), (showFaceInfo and hasCoordinates), (showFaceInfo ? curCountryCode : ""), (showFaceInfo ? stationCountry : ""), (still or not radioVisible), (media.prefersColorScheme == "dark")) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
+                      view position="relative" display="flex" flex=1 min-height=0 width="100%"
+                        flex-direction=(wide ? "row" : "column") align-items=(wide ? "center" : "stretch") justify-content="center"
+                        max-width=(wide ? 1160 : "100%") margin=(wide ? "0 auto" : "0") box-sizing="border-box"
+                        padding=(wide ? "0 48px 84px" : "0") gap=(wide ? 48 : 0)
 
-                      column flex-shrink=0 max-height="calc(100% - min(144px, 45%))" min-height=0 background-color="paper" border-top-left-radius=30 border-top-right-radius=30 overflow="hidden" testId="radio-face"
-                        column min-height=0 overflow-y="auto" overscroll-behavior="none" background-color="paper"
-                          column flex-shrink=0 gap=8 padding="18px 24px 16px"
-                            row align-items="center" gap=7
-                              if scanning or buffering or playing
-                                row width=16 height=14 align-items="flex-end" justify-content="center" gap=2 aria-hidden=true testId="signal-bars"
-                                  for i in [0, 1, 2] key=i
-                                    view width=3 height=(i == 1 ? 14 : i == 0 ? 8 : 11) border-radius=2 background-color="brandDeep"
-                                      transform-origin="50% 100%"
-                                      animation=(still or not radioVisible ? "none" : scanning or buffering
-                                        ? `meterBeat ${(430 + i * 110).toFixed(0)}ms ease-in-out ${(-i * 173).toFixed(0)}ms infinite alternate`
-                                        : `onAirBeat ${(780 + i * 130).toFixed(0)}ms ease-in-out ${(-i * 230).toFixed(0)}ms infinite`)
-                              else
-                                view width=7 height=7 border-radius=4 background-color=lampColor testId="lamp"
-                              text statusLabel font-size="min(-exact-caption1, 12px)" color="muted" font-weight=600 testId="status-label" aria-live="polite"
-                            column height="3.75rem" flex-shrink=0 padding=0 testId="station-caption"
-                              if showFaceInfo or (not hasCurrent and not scanning)
-                                text (showFaceInfo ? curName : t("status-empty-title")) height="100%" width="100%" font-size="1.625rem" font-weight=600 line-height=1.15 color="ink"
-                                  line-clamp=2 overflow="hidden" overflow-wrap="break-word" hyphens="none" text-overflow="ellipsis" testId="now-title"
+                        column width="100%" flex=1 min-height=0 min-width=0 height=(wide ? "100%" : "auto") align-items="center" justify-content="center" position="relative" overflow="hidden"
+                          view position="relative" width="100%" height="100%" max-height=(wide ? "min(520px, 68vh)" : 266) max-width=(wide ? 520 : "100%") testId="shuffle-globe" aria-label=t("globe-aria")
+                            if page.platform == "android"
+                              view hatch="radio-globe" position="absolute" inset=0 pointer-events="none" aria-hidden=true
+                                data-search=(scanning ? "yes" : "no") data-still=(still or not radioVisible ? "yes" : "no") data-theme=(media.prefersColorScheme == "dark" ? "dark" : "light")
+                                data-station=(showFaceInfo ? faceId : "") data-country=(showFaceInfo ? curCountryCode : "") data-label=(showFaceInfo ? stationCountry : "")
+                                data-lat=(showFaceInfo and hasCoordinates ? curLat.toFixed(6) : "") data-lon=(showFaceInfo and hasCoordinates ? curLon.toFixed(6) : "")
+                            else
+                              canvas surface=shuffleGlobe(scanning, (showFaceInfo ? faceId : ""), (showFaceInfo ? curLat : 0), (showFaceInfo ? curLon : 0), (showFaceInfo and hasCoordinates), (showFaceInfo ? curCountryCode : ""), (showFaceInfo ? stationCountry : ""), (still or not radioVisible), (media.prefersColorScheme == "dark")) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
 
-                            row min-height=24 flex-wrap="wrap" align-items="center" justify-content="space-between" gap=6
-                              if showFaceInfo
-                                if stationCountry != ""
-                                  text `${stationFlag} ${stationCountry}` font-size="min(-exact-subheadline, 15px)" font-weight=600 color="ink" testId="station-country"
-                                if hasCoordinates
-                                  text coordinates font-size="min(-exact-caption1, 12px)" font-variant-numeric="tabular-nums" color="muted" testId="station-coordinates"
-                            column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 testId="tag-space"
-                              if failedPlayer
-                                row role="alert" align-items="center" flex-wrap="wrap" gap=8 padding="0 8px" testId="player-error"
-                                  image "symbol:alert" width="1rem" height="1rem" color="brandDeep"
-                                  text errorHint font-size="0.8125rem" color="brandDeep" flex=1 min-width=0
-                                  button -exact-press-scale=0.96 press=retry testId="player-retry" t("retry") font-size="min(-exact-subheadline, 15px)"
-                                  button -exact-press-scale=0.96 press=tune testId="player-next" t("next") font-size="min(-exact-subheadline, 15px)"
-                              else if showFaceInfo and stationTags.length > 0
-                                StationTags(tags=stationTags)
+                        column flex-shrink=0 width=(wide ? "min(420px, 42vw)" : "100%") max-height=(wide ? "calc(100% - 24px)" : "calc(100% - min(144px, 45%))") min-height=0 background-color="paper"
+                          border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
+                          border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
+                          box-shadow=(not wide ? "none" : media.prefersColorScheme == "dark" ? "0 22px 54px rgba(2,12,24,.45)" : "0 18px 48px rgba(18,64,98,.12)")
+                          border-width=(wide ? 1 : 0) border-style="solid" border-color=`light-dark(rgba(255,255,255,.65), rgba(160,210,240,.14))`
+                          overflow="hidden" testId="radio-face"
+                          column min-height=0 overflow-y="auto" overscroll-behavior="none" background-color="paper"
+                            column flex-shrink=0 gap=(wide ? 10 : 8) padding=(wide ? "26px 28px 24px" : "18px 24px 16px")
+                              row align-items="center" gap=7
+                                if scanning or buffering or playing
+                                  row width=16 height=14 align-items="flex-end" justify-content="center" gap=2 aria-hidden=true testId="signal-bars"
+                                    for i in [0, 1, 2] key=i
+                                      view width=3 height=(i == 1 ? 14 : i == 0 ? 8 : 11) border-radius=2 background-color="brandDeep"
+                                        transform-origin="50% 100%"
+                                        animation=(still or not radioVisible ? "none" : scanning or buffering
+                                          ? `meterBeat ${(430 + i * 110).toFixed(0)}ms ease-in-out ${(-i * 173).toFixed(0)}ms infinite alternate`
+                                          : `onAirBeat ${(780 + i * 130).toFixed(0)}ms ease-in-out ${(-i * 230).toFixed(0)}ms infinite`)
+                                else
+                                  view width=7 height=7 border-radius=4 background-color=lampColor testId="lamp"
+                                text statusLabel font-size="min(-exact-caption1, 12px)" color="muted" font-weight=600 testId="status-label" aria-live="polite"
+                              column height="3.75rem" flex-shrink=0 padding=0 testId="station-caption"
+                                if showFaceInfo or (not hasCurrent and not scanning)
+                                  text (showFaceInfo ? curName : t("status-empty-title")) height="100%" width="100%" font-size="1.625rem" font-weight=600 line-height=1.15 color="ink"
+                                    line-clamp=2 overflow="hidden" overflow-wrap="break-word" hyphens="none" text-overflow="ellipsis" testId="now-title"
 
-                            row align-items="center" justify-content="space-between" gap=12
-                              button -exact-press-scale=0.96 press=toggleFav disabled=favoriteDisabled testId="fav-button" opacity=(favoriteDisabled ? 0.85 : 1) appearance="none" padding=0 background-color="transparent" aria-label=t("fav-aria") aria-pressed=isFav
-                                view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
-                                  background-color="chipBg"
-                                  if scanning
-                                    TuningIndicator(still=still, identifier="fav-busy")
-                                  else
-                                    FavoriteHeart(filled=isFav, size=25)
-                              button -exact-press-scale=0.96 press=tune disabled=shuffleLocked flex=1 min-width=0 testId="shuffle" appearance="none" padding=0 background-color="transparent" aria-label=t("shuffle-aria") aria-keyshortcuts="ArrowRight"
-                                column height=54 border-radius=27 align-items="center" justify-content="center"
-                                  background-color=(shuffleLocked ? "chipBg" : "brand")
-                                  text (buffering ? t("status-buffering") : shuffleLocked ? t("shuffle-busy") : t("shuffle")) font-size="min(-exact-title3, 20px)" font-weight=700 color=(shuffleLocked ? "muted" : "brandInk")
-                              button -exact-press-scale=0.96 press=togglePlay disabled=scanning testId="play-toggle" appearance="none" padding=0 background-color="transparent"
-                                aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(scanning ? 0.85 : 1)
-                                view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
-                                  background-color="chipBg"
-                                  transition=(still ? "none" : "background-color 180ms ease")
-                                  if scanning
-                                    TuningIndicator(still=still, identifier="play-busy")
-                                  else if wantPlay
-                                    row gap=5 animation=(still ? "none" : "iconIn 180ms ease both")
-                                      view width=5 height=18 border-radius=1.5 background-color="ink"
-                                      view width=5 height=18 border-radius=1.5 background-color="ink"
-                                  else
-                                    view width=17 height=20 margin-left=4 background-color="ink" animation=(still ? "none" : "iconIn 180ms ease both")
-                                      clip-path="polygon(0 0,100% 50%,0 100%)"
+                              row min-height=24 flex-wrap="wrap" align-items="center" justify-content="space-between" gap=6
+                                if showFaceInfo
+                                  if stationCountry != ""
+                                    text `${stationFlag} ${stationCountry}` font-size="min(-exact-subheadline, 15px)" font-weight=600 color="ink" testId="station-country"
+                                  if hasCoordinates
+                                    text coordinates font-size="min(-exact-caption1, 12px)" font-variant-numeric="tabular-nums" color="muted" testId="station-coordinates"
+                              column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 testId="tag-space"
+                                if failedPlayer
+                                  row role="alert" align-items="center" flex-wrap="wrap" gap=8 padding="0 8px" testId="player-error"
+                                    image "symbol:alert" width="1rem" height="1rem" color="brandDeep"
+                                    text errorHint font-size="0.8125rem" color="brandDeep" flex=1 min-width=0
+                                    button -exact-press-scale=0.96 press=retry testId="player-retry" t("retry") font-size="min(-exact-subheadline, 15px)"
+                                    button -exact-press-scale=0.96 press=tune testId="player-next" t("next") font-size="min(-exact-subheadline, 15px)"
+                                else if showFaceInfo and stationTags.length > 0
+                                  StationTags(tags=stationTags)
 
-                    view height="calc(72px + max(8px, var(--exact-safe-area-inset-bottom)))" flex-shrink=0 aria-hidden=true
+                              row align-items="center" justify-content="space-between" gap=12
+                                button -exact-press-scale=0.96 press=toggleFav disabled=favoriteDisabled testId="fav-button" opacity=(favoriteDisabled ? 0.85 : 1) appearance="none" padding=0 background-color="transparent" aria-label=t("fav-aria") aria-pressed=isFav
+                                  view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
+                                    background-color="chipBg"
+                                    if scanning
+                                      TuningIndicator(still=still, identifier="fav-busy")
+                                    else
+                                      FavoriteHeart(filled=isFav, size=25)
+                                button -exact-press-scale=0.96 press=tune disabled=shuffleLocked flex=1 min-width=0 testId="shuffle" appearance="none" padding=0 background-color="transparent" aria-label=t("shuffle-aria") aria-keyshortcuts="ArrowRight"
+                                  column height=54 border-radius=27 align-items="center" justify-content="center"
+                                    background-color=(shuffleLocked ? "chipBg" : "brand")
+                                    text (buffering ? t("status-buffering") : shuffleLocked ? t("shuffle-busy") : t("shuffle")) font-size="min(-exact-title3, 20px)" font-weight=700 color=(shuffleLocked ? "muted" : "brandInk")
+                                button -exact-press-scale=0.96 press=togglePlay disabled=scanning testId="play-toggle" appearance="none" padding=0 background-color="transparent"
+                                  aria-label=(wantPlay ? t("pause-aria") : t("play-aria")) aria-keyshortcuts="Space" opacity=(scanning ? 0.85 : 1)
+                                  view width=56 height=56 border-radius=28 display="flex" align-items="center" justify-content="center"
+                                    background-color="chipBg"
+                                    transition=(still ? "none" : "background-color 180ms ease")
+                                    if scanning
+                                      TuningIndicator(still=still, identifier="play-busy")
+                                    else if wantPlay
+                                      row gap=5 animation=(still ? "none" : "iconIn 180ms ease both")
+                                        view width=5 height=18 border-radius=1.5 background-color="ink"
+                                        view width=5 height=18 border-radius=1.5 background-color="ink"
+                                    else
+                                      view width=17 height=20 margin-left=4 background-color="ink" animation=(still ? "none" : "iconIn 180ms ease both")
+                                        clip-path="polygon(0 0,100% 50%,0 100%)"
+
+                    if not wide
+                      view height="calc(72px + max(8px, var(--exact-safe-area-inset-bottom)))" flex-shrink=0 aria-hidden=true
 
                   else if nav.tab == "library" and e.id == cur.id
-                    column flex=1 min-height=0 pan=ignoreBookDrag touch-action="pan-y"
-                      row align-items="center" gap=8 padding="14px 22px 8px" flex-shrink=0 testId="book-header"
+                    column flex=1 min-height=0 width="100%" max-width=(wide ? 780 : "100%") margin=(wide ? "0 auto" : "0") pan=ignoreBookDrag touch-action="pan-y"
+                      row align-items="center" gap=8 padding=(wide ? "24px 32px 12px" : "14px 22px 8px") flex-shrink=0 testId="book-header"
                         text t("tab-library") role="heading" aria-level=1 color="ink" font-size="2rem" line-height=1.2 font-weight=700 max-width="62%" testId="book-title"
                         column flex=1 min-width=0 min-height=44 justify-content="center" align-items="flex-end"
                           if showingHistory and foot.countryCount > 0
@@ -728,7 +745,7 @@ component App
                               text `${foot.countryCount == 1 ? t("book-place-one") : t("book-places", n=foot.countryCount.toFixed(0))} ${showCountries ? "▴" : "▾"}`
                           else if not showingHistory and (not pending(favs) or favs.length > 0)
                             text (favs.length == 1 ? t("book-station-one") : t("favs-count", n=favs.length.toFixed(0))) font-size="0.8125rem" color="muted"
-                      row role="radiogroup" aria-label=t("tab-library") margin="0 20px 8px" padding=3 border-radius=16 background-color="chipBg" gap=4 flex-shrink=0
+                      row role="radiogroup" aria-label=t("tab-library") margin=(wide ? "0 32px 14px" : "0 20px 8px") max-width=(wide ? 360 : "100%") padding=3 border-radius=16 background-color="chipBg" gap=4 flex-shrink=0
                         for section in ["favorites", "history"] key=section
                           button role="radio" aria-checked=((section == "history") == showingHistory) press=chooseBook(section == "history") testId=`book-${section}`
                             appearance="none" min-height=44 padding="4px 6px" flex=1 border-radius=14 background-color=((section == "history") == showingHistory ? "segment" : "transparent")
@@ -736,7 +753,7 @@ component App
 
                       if not showingHistory
                         list id="book-saved-list" testId="feed-favorites" appearance="none" touch-action="pan-y" scrollbar-width="none" virtualized=true estimated-item-height=76 flex=1 min-height=0
-                          padding="0 20px calc(82px + var(--exact-safe-area-inset-bottom))" scroll=saveFavoritesPosition
+                          padding=(wide ? "0 32px calc(92px + var(--exact-safe-area-inset-bottom))" : "0 20px calc(82px + var(--exact-safe-area-inset-bottom))") scroll=saveFavoritesPosition
                           if favs.length == 0 and not pending(favs)
                             column margin-top=40 padding="28px 24px" border-radius=22 align-items="center" gap=10
                               border="1.5px dashed dash" testId="favs-empty"
@@ -759,7 +776,7 @@ component App
 
                       else
                         list id="book-history-list" testId="feed-history" appearance="none" touch-action="pan-y" scrollbar-width="none" virtualized=true estimated-item-height=78 flex=1 min-height=0
-                          padding="0 20px calc(82px + var(--exact-safe-area-inset-bottom))" scroll=saveHistoryPosition
+                          padding=(wide ? "0 32px calc(92px + var(--exact-safe-area-inset-bottom))" : "0 20px calc(82px + var(--exact-safe-area-inset-bottom))") scroll=saveHistoryPosition
                           if showCountries and foot.countryCount > 0
                             row flex-wrap="wrap" gap=8 margin-bottom=12
                               for c in foot.countries key=c.cc
@@ -811,12 +828,16 @@ component App
         view position="absolute" inset=0 -exact-press-opacity=0.75 press=cancelSheet testId="sheet-scrim" aria-hidden=true
           background-color=`light-dark(rgba(19,48,67,.36), rgba(3,13,25,.60))`
           view position="absolute" left=0 top="var(--exact-safe-area-inset-top)" width="100%" height=44 -exact-press-opacity=0.75 press=cancelSheet testId="sheet-scrim-top" appearance="none"
-        column position="absolute" left=0 right=0 bottom=0 testId="filter-sheet" role=(sheetOpen ? "dialog" : "presentation") aria-modal=true aria-label=t("sheet-title") focusin=sheetFocus
+        column position="absolute" left=0 right=0 bottom=(wide ? "max(36px, calc(50% - 260px))" : 0)
+          width=(wide ? "min(540px, calc(100% - 48px))" : "100%") margin=(wide ? "0 auto" : "0")
+          testId="filter-sheet" role=(sheetOpen ? "dialog" : "presentation") aria-modal=true aria-label=t("sheet-title") focusin=sheetFocus
           translate=`0px ${sheetOffset.toFixed(1)}px`
-          max-height="calc(100dvh - var(--exact-safe-area-inset-top) - 44px)" min-height=0 box-sizing="border-box" overflow="hidden"
-          background-color="paper" border-top-left-radius=30 border-top-right-radius=30
-          padding="0 22px 34px" gap=20 box-shadow="0 -10px 30px rgba(42,29,21,.2)"
-          padding-bottom="max(34px, calc(var(--exact-safe-area-inset-bottom) + 16px))"
+          max-height=(wide ? "min(620px, calc(100dvh - 80px))" : "calc(100dvh - var(--exact-safe-area-inset-top) - 44px)") min-height=0 box-sizing="border-box" overflow="hidden"
+          background-color="paper" border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
+          border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
+          padding=(wide ? "0 28px 28px" : "0 22px 34px") gap=20
+          box-shadow=(wide ? "0 24px 64px rgba(10,32,52,.28)" : "0 -10px 30px rgba(42,29,21,.2)")
+          padding-bottom=(wide ? "28px" : "max(34px, calc(var(--exact-safe-area-inset-bottom) + 16px))")
           view height=32 margin-bottom=-15 display="flex" align-items="center" justify-content="center" flex-shrink=0 touch-action="none" pan=dragSheet panrelease=releaseSheet testId="sheet-grabber"
             view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
           row align-items="flex-start" justify-content="space-between" gap=8 flex-shrink=0
