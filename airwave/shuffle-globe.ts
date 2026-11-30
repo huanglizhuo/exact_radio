@@ -423,8 +423,8 @@ export function drawShuffleGlobe(
   if (showStation) {
     ctx.globalAlpha = camera.pinOpacity;
     if (marker && (precise || small)) {
-      // Subtle radio signal ripple wave.
-      if (!still) {
+      // Leave only the locator ring on the final frame.
+      if (cameraMoving && !still) {
         const cycle = 2.4;
         for (let k = 0; k < 2; k++) {
           const phase = ((frame.time / 1000) / cycle + k * 0.5) % 1;
@@ -480,5 +480,6 @@ export function drawShuffleGlobe(
     ctx.fillText(label, tx + w / 2, ty + h / 2, w - 10);
   }
 
-  return cameraMoving || (!still && Boolean(stationId || searching || aiming));
+  // Gestures and changed inputs draw on demand. Only camera motion needs another frame.
+  return cameraMoving;
 }

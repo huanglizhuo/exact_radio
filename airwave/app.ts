@@ -69,7 +69,7 @@ function asNumber(value: unknown): number {
 }
 
 // ── the shuffle pool ─────────────────────────────────────────────────────────
-// The filter sheet names regions (multi-select) and one genre; the picker, like
+// The settings sheet names regions (multi-select) and one genre; the picker, like
 // the prototype, jumps to a random country inside the choice and draws from a
 // cached pool so repeated taps stay fast and rarely repeat.
 

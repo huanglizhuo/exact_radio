@@ -109,14 +109,5 @@
       "purpose": "monochrome"
     }
   ],
-  "userInterfaceStyle": "automatic",
-  "verify": {
-    "accept": [
-      {
-        "finding": "covered",
-        "node": "sheet-*",
-        "why": "The filter sheet is a modal overlay; covering the face and tab bar behind it while open is the design."
-      }
-    ]
-  }
+  "userInterfaceStyle": "automatic"
 }

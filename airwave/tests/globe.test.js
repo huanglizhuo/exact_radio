@@ -86,7 +86,7 @@ test('Brazil and France show country fills, Singapore gets a hollow locator in b
 test('the country label first appears on the settled frame, after the station locator ring', () => {
   for (const hz of [60, 120]) {
     render('FR', [49, 2]);
-    render('', null, { stationId: '', searching: true, still: false, time: 10, cause: 'args' });
+    expect(render('', null, { stationId: '', searching: true, still: false, time: 10, cause: 'args' }).moving).toBe(true);
     let sawMovingPin = false;
     let settled = false;
     for (let i = 0; i < 2 * hz; i++) {
@@ -95,16 +95,17 @@ test('the country label first appears on the settled frame, after the station lo
       });
       if (view.labels.length > 0) {
         expect(view.labels).toEqual([`${flagEmoji('JP')} JP`]);
-        // Ambient cloud drift and radio pulse continue when live and not still.
-        expect(view.moving).toBe(true);
+        expect(view.moving).toBe(false);
         settled = true;
         break;
       }
+      expect(view.moving).toBe(true);
       expect(view.labels).toEqual([]);
       sawMovingPin ||= view.strokes.includes('#fff8ee');
     }
     expect(sawMovingPin && settled).toBe(true);
-    // Reduced motion / hidden tab stops requesting ambient frames.
+    // An input change redraws the settled frame without restarting the clock.
+    expect(render('JP', [35, 139], { stationId: 'tokyo', aiming: true, still: false, time: 3000, cause: 'args' }).moving).toBe(false);
     expect(render('JP', [35, 139], { stationId: 'tokyo', still: true, time: 4000, cause: 'args' }).moving).toBe(false);
   }
 });

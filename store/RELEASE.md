@@ -39,7 +39,7 @@ Play 自动上传读取 GitHub Environment **airwave-stores** 中的 `PLAY_SERVI
 
 ## 审核资料
 
-审核人员可直接点击「随便听听」，播放后点爱心，然后进入电台簿查看收藏和足迹。锁屏或切到后台后，使用系统媒体播放卡暂停和恢复同一电台。隐私政策位于收听页右上角的地区筛选面板。
+审核人员可直接点击「随便听听」，播放后点爱心，然后进入电台簿查看收藏和足迹。锁屏或切到后台后，使用系统媒体播放卡暂停和恢复同一电台。隐私政策位于收听页右上角的设置面板。
 
 - [App Store Connect](https://appstoreconnect.apple.com/apps/6840402254/distribution)
 - [隐私政策](https://radio.clothpath.com/privacy/)

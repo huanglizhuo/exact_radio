@@ -1,7 +1,7 @@
 // 漫游电台's authored checks. Run with:
 //   bun exact.mjs test web
 // The station index is a live network service, so these tests assert what the app
-// owns: the tabs, the dial, the filter sheet, favorites, and the states before any
+// owns: the tabs, the dial, settings, favorites, and the states before any
 // answer comes back.
 locale "zh-CN"
 
@@ -19,37 +19,49 @@ test "the app opens on the radio tab in standby"
   expect tree missing "freq-label"
   expect tree missing "needle"
 
-test "the default filter label is the whole world"
+test "settings contains the region and genre filters"
   clock settle
-  tap "open-filter"
-  expect text "sheet-title" == "想去哪儿听？"
-  expect state draftRegions.length == 0
-  expect state draftGenre == "all"
-  tap "apply-sheet"
-  clock settle
-  expect state sheetOpen == false
+  expect tree missing "open-filter"
+  tap "open-settings"
+  expect text "settings-title" == "设置"
+  expect tree has "region-all"
+  expect tree has "genre-all"
+  expect state regions.length == 0
+  expect state genre == "all"
+  tap "settings-close"
+  expect state settingsOpen == false
 
-test "picking regions and a genre updates the draft, not the live filter"
-  tap "open-filter"
+test "regions can be combined, removed individually and reset"
+  clock settle
+  tap "open-settings"
   tap "region-asia"
   tap "region-europe"
-  expect state draftRegions.length == 2
-  expect state regions.length == 0
-  tap "genre-jazz"
-  expect state draftGenre == "jazz"
+  expect state regions.length == 2
+  tap "region-asia"
+  expect state regions.length == 1
+  expect state regions.0 == "europe"
   tap "region-all"
-  expect state draftRegions.length == 0
+  expect state regions.length == 0
+  expect state dialRev == 0
 
-test "applying the sheet saves prefs and starts tuning"
-  tap "open-filter"
+test "shuffle uses the saved filters and holds them throughout the sweep"
+  clock settle
+  tap "open-settings"
   tap "region-asia"
   tap "genre-jazz"
-  tap "apply-sheet"
+  tap "settings-close"
+  expect state tuning == false
+  expect state dialRev == 0
+  tap "shuffle"
   expect state tuning == true
-  clock settle
-  expect state sheetOpen == false
-  expect state regions.length == 1
-  expect state genre == "jazz"
+  expect state dialRev == 1
+  expect state sweepRegions.0 == "asia"
+  expect state sweepGenre == "jazz"
+  tap "open-settings"
+  tap "region-all"
+  tap "genre-pop"
+  expect state sweepRegions.0 == "asia"
+  expect state sweepGenre == "jazz"
   expect state dialRev == 1
 
 test "the tuner starts scanning and returns to idle"
@@ -99,17 +111,19 @@ test "swiping the passive globe leaves playback alone" on web
   expect state wantPlay == false
   expect state currentId == ""
 
-test "the filter label reflects a chosen genre"
+test "changing filters keeps the current station and playback"
+  answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"confirmed","name":"Tokyo Community Radio","url_resolved":"https://example.org/heard","countrycode":"JP","tags":"jazz"}]
   clock settle
-  tap "open-filter"
+  tap "shuffle"
+  clock data
+  clock +100
+  tap "open-settings"
   tap "genre-pop"
-  tap "apply-sheet"
-  clock +1400
-  clock settle
-  tap "open-filter"
-  expect text "filter-label" == "全世界 · 流行"
-  tap "apply-sheet"
-  clock settle
+  tap "settings-close"
+  expect state currentId == "confirmed"
+  expect state wantPlay == true
+  expect state mediaRev == 1
+  expect state dialRev == 1
 
 test "the compact radio face has playback controls without a dial"
   clock settle
@@ -178,50 +192,43 @@ test "saving and removing a confirmed station only changes the heart"
   expect tree missing "toast-act"
   expect tree missing "toast"
 
-test "tapping the backdrop discards edits to the saved filters"
+test "filters saved in settings survive dismissal and reload"
   clock settle
-  tap "open-filter"
+  tap "open-settings"
   tap "region-asia"
   tap "genre-jazz"
-  tap "apply-sheet"
+  tap "settings-scrim"
   clock data
-  tap "open-filter"
-  tap "region-all"
-  tap "genre-pop"
-  tap "sheet-scrim-top"
-  clock settle
-  expect state sheetOpen == false
-  expect state regions.0 == "asia"
-  expect state genre == "jazz"
-  expect state dialRev == 1
-  expect focused "open-filter"
-  tap "open-filter"
-  clock settle
-  expect state draftRegions.0 == "asia"
-  expect state draftGenre == "jazz"
+  expect state settingsOpen == false
+  expect state dialRev == 0
+  expect focused "open-settings"
   reload
   clock data
   clock +5
   expect state regions.0 == "asia"
   expect state genre == "jazz"
+  expect state dialRev == 0
+  tap "shuffle"
+  expect state sweepRegions.0 == "asia"
+  expect state sweepGenre == "jazz"
 
 test "a short landscape window keeps the filter actions reachable" on web
   resize 844x390
   clock settle
-  tap "open-filter"
+  tap "open-settings"
   clock +400
-  expect layout "filter-sheet" height <= 374
-  expect text "sheet-title" == "想去哪儿听？"
+  expect layout "settings-sheet" height <= 374
+  expect text "settings-title" == "设置"
   type "app" key "ArrowRight"
   expect state dialRev == 0
   tap "genre-folk"
-  expect state draftGenre == "folk"
-  tap "apply-sheet"
-  clock settle
-  expect state sheetOpen == false
   expect state genre == "folk"
-  expect state dialRev == 1
-  expect focused "open-filter"
+  tap "settings-close"
+  clock settle
+  expect state settingsOpen == false
+  expect state genre == "folk"
+  expect state dialRev == 0
+  expect focused "open-settings"
 
 // Keep the full name available to each layout and to system media controls.
 test "a long CJK name retains all characters and drops the directory suffix"
@@ -282,9 +289,10 @@ test "an unreachable directory offers a tap-to-retry toast"
   fail fetch "https://de1.api.radio-browser.info"
   fail fetch "https://all.api.radio-browser.info"
   clock settle
-  tap "open-filter"
+  tap "open-settings"
   tap "genre-jazz"
-  tap "apply-sheet"
+  tap "settings-close"
+  tap "shuffle"
   clock +1400
   clock settle
   expect state tuning == false
@@ -305,10 +313,11 @@ test "an unreachable directory offers a tap-to-retry toast"
 test "a successful filtered search without a match offers Change filters"
   answer fetch "https://de1.api.radio-browser.info" with 200 []
   clock settle
-  tap "open-filter"
+  tap "open-settings"
   tap "region-asia"
   tap "genre-jazz"
-  tap "apply-sheet"
+  tap "settings-close"
+  tap "shuffle"
   clock +1400
   clock settle
   expect state tuning == false
@@ -317,12 +326,12 @@ test "a successful filtered search without a match offers Change filters"
   expect text "toast" == "没有找到符合筛选条件的可播放电台更改筛选条件"
   tap "toast-act"
   clock settle
-  expect state sheetOpen == true
-  expect state draftRegions.length == 1
-  expect state draftGenre == "jazz"
+  expect state settingsOpen == true
+  expect state regions.length == 1
+  expect state genre == "jazz"
   expect state dialRev == 1
   expect state toastOn == false
-  tap "sheet-cancel"
+  tap "settings-close"
   clock settle
 
 test "an invalid directory response offers Retry"
@@ -338,52 +347,31 @@ test "an invalid directory response offers Retry"
   clock +8000
   clock settle
 
-test "cancel drops the sheet's draft without committing it"
+test "Escape closes settings after saving" on web
   clock settle
-  tap "open-filter"
-  clock settle
-  expect focused "region-all"
-  tap "region-asia"
-  tap "genre-jazz"
-  tap "sheet-cancel"
-  clock settle
-  expect state sheetOpen == false
-  expect state regions.length == 0
-  expect state genre == "all"
-  expect state dialRev == 0
-  expect focused "open-filter"
-  tap "open-filter"
-  clock settle
-  expect state draftRegions.length == 0
-  expect state draftGenre == "all"
-  tap "sheet-cancel"
-  clock settle
-
-test "Escape closes the sheet without committing" on web
-  clock settle
-  tap "open-filter"
+  tap "open-settings"
   clock settle
   tap "region-europe"
   tap "genre-jazz"
   type "app" key "Escape"
   clock settle
-  expect state sheetOpen == false
-  expect state regions.length == 0
-  expect state genre == "all"
+  expect state settingsOpen == false
+  expect state regions.0 == "europe"
+  expect state genre == "jazz"
   expect state dialRev == 0
-  expect focused "open-filter"
+  expect focused "open-settings"
 
 test "Tab cycles the sheet's controls" on web
   clock settle
-  tap "open-filter"
+  tap "open-settings"
   clock settle
+  type "app" key "Tab"
+  clock settle
+  expect focused "region-all"
   type "app" key "Tab"
   clock settle
   expect focused "region-asia"
-  type "app" key "Tab"
-  clock settle
-  expect focused "region-europe"
-  tap "sheet-cancel"
+  tap "settings-close"
   clock settle
 
 test "the system next command respects the shuffle lock during buffering" on web
@@ -498,16 +486,16 @@ test "a confirmed station without coordinates reserves two title lines"
   expect text "station-mark-confirmed" == "🇯🇵"
 
 
-test "dragging the filter handle dismisses the draft without tuning" on web
-  tap "open-filter"
+test "dragging the settings handle closes it after saving" on web
+  tap "open-settings"
   tap "region-asia"
   tap "genre-pop"
-  tap "sheet-grabber" drag 0 110 over 300
-  expect state sheetOpen == false
+  tap "settings-grabber" drag 0 110 over 300
+  expect state settingsOpen == false
   expect state dialRev == 0
-  expect state regions.length == 0
-  expect state genre == "all"
-  expect focused "open-filter"
+  expect state regions.0 == "asia"
+  expect state genre == "pop"
+  expect focused "open-settings"
 
 test "a named station and its manual retry never shuffle on failure" on web
   answer source loadFavorites with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://streams.invalid/named","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":true,"lat":0,"lon":0}]

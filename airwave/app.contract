@@ -173,9 +173,10 @@ component App
   state dialRev = 0
   state tuning = false
   state regions: string[] = []
-  state draftRegions: string[] = []
   state genre = "all"
-  state draftGenre = "all"
+  // Keep an in-flight shuffle and its automatic retries on the same filters.
+  state sweepRegions: string[] = []
+  state sweepGenre = "all"
   // Explicit book links supply the initial section until a tab is chosen on that page.
   state bookSelectionRoute = "library" persist window
   state bookHistorySelected = false persist window
@@ -184,7 +185,6 @@ component App
   state favoritesKey: option<string> = none
   state historyOffset = 0
   state historyKey: option<string> = none
-  state sheetOpen = false
   state settingsOpen = false
   state settingsOffset = 0
   state toastText = ""
@@ -203,7 +203,6 @@ component App
   state hostPausePending = false
   state triedFallback = false
   state reconnectTry = 0
-  state sheetOffset = 0
   state sheetFocusId = ""
   state regionKeys: string[] = ["all", "asia", "europe", "africa", "americas", "oceania"]
   state genreKeys: string[] = ["all", "pop", "jazz", "classical", "rock", "electronic", "news", "folk"]
@@ -286,8 +285,7 @@ component App
   derive globeLon = match globeStation { case some(s) => s.lon, case none => 0 }
   derive globeHasCoord = match globeStation { case some(s) => s.hasCoordinates, case none => false }
   derive globeCc = match globeStation { case some(s) => s.countryCode, case none => "" }
-  derive anySheetOpen = sheetOpen or settingsOpen
-  derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not anySheetOpen
+  derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not settingsOpen
   derive androidGlobe = page.platform == "android"
   derive dialAiming = globeAiming or (aimMode and (tuning or autoPending))
   derive dialFrame = (androidGlobe ? `globe|${globeSearching}|${encodeURIComponent(globeId)}|${globeLat}|${globeLon}|${globeHasCoord}|${globeCc}|${still or not radioVisible}|${media.prefersColorScheme == "dark"}|${dialAiming}|${globeTheme}|${nav.tab == "radio" and page.visibilityState != "hidden"}|${scanning and not aimMode}` : "")
@@ -330,13 +328,11 @@ component App
     : not wantPlay ? t("status-paused") : t("status-on-air"))
   derive curLat = match faceStation { case some(s) => s.lat, case none => 0 }
   derive curCountryCode = match faceStation { case some(s) => s.countryCode, case none => "" }
-  derive filterLabel = ((regions.length == 0 ? t("filter-world") : regions.map((r) => regionName(r)).join(t("sep")))
-    + (genre == "all" ? "" : ` · ${genreName(genre)}`))
-  // Focus stops inside the filter sheet, in DOM order, for the Tab cycle.
-  derive sheetStops = (["sheet-cancel"]
+  derive sheetStops = (["settings-close"]
     .concat(regionKeys.map((k) => `region-${k}`))
     .concat(genreKeys.map((k) => `genre-${k}`))
-    .concat(["apply-sheet"]))
+    .concat(themeKeys.map((k) => `theme-${k}`))
+    .concat(["toggle-static", "privacy-policy"]))
   derive picked = aimMode ? pickedAim : pickedShuffle
   derive pickedRev = match first(picked) { case some(p) => p.rev, case none => -1 }
   derive playStatic = tuningStatic and (scanning or buffering) and not staticTimedOut and not muted and radioVisible
@@ -356,13 +352,13 @@ component App
   resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty() transient
   resource prefs = loadPrefs() as shape Prefs else empty()
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
-  resource pickedShuffle = shuffleStation(dialRev, regions, genre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
-  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, genre, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
+  resource pickedShuffle = shuffleStation(dialRev, sweepRegions, sweepGenre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
+  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, sweepGenre, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
   resource aimState = globeAimState(aimPoll, isZh, androidGlobe, androidRelease, androidAim) when globeSettling as shape GlobeAim else empty()
 
   mutation savedList as shape Reply queue refreshes favs, savedIds
   mutation logged as shape Reply queue refreshes foot
-  mutation savedPrefs as shape Reply refreshes prefs
+  mutation savedPrefs as shape Reply queue refreshes prefs
   mutation brokenMark as shape Reply queue
 
   task landing when tuning and pickedRev == dialRev key=dialRev
@@ -457,7 +453,7 @@ component App
     else if toastAct == "filters"
       clearToast()
       selectTab("radio")
-      openSheet()
+      openSettings()
 
   action clearToast
     toastText = ""
@@ -478,6 +474,8 @@ component App
 
   action tune
     if not shuffleLocked
+      sweepRegions = regions
+      sweepGenre = genre
       resetReplacements()
       sweep([currentId])
 
@@ -728,14 +726,6 @@ component App
   action removeFav(s: Station)
     send savedList = setFavorite(s, false)
 
-  action dragSheet(dx: number, dy: number)
-    sheetOffset = max(0, sheetOffset + dy)
-
-  action releaseSheet(vx: number, vy: number)
-    if sheetOffset >= 64 or (sheetOffset >= 16 and vy > 500)
-      cancelSheet()
-    sheetOffset = 0
-
   action dragGlobe(dx: number, dy: number)
     if not (scanning and not aimMode)
       globeHeld = true
@@ -804,21 +794,6 @@ component App
     if not next and volume == 0
       volume = 70
 
-  action openSheet
-    sheetOffset = 0
-    draftRegions = regions
-    draftGenre = genre
-    sheetOpen = true
-    sheetFocusId = ""
-    focus("region-all")
-
-  action cancelSheet
-    sheetOffset = 0
-    draftRegions = regions
-    draftGenre = genre
-    sheetOpen = false
-    focus("open-filter")
-
   action openSettings
     settingsOffset = 0
     settingsOpen = true
@@ -854,10 +829,6 @@ component App
       if k == "Escape"
         preventDefault()
         closeSettings()
-    else if sheetOpen
-      if k == "Escape"
-        preventDefault()
-        cancelSheet()
       else if k == "Tab"
         preventDefault()
         let base = sheetStops.indexOf(sheetFocusId)
@@ -872,20 +843,12 @@ component App
 
   action selectFilter(group: string, key: string)
     if group == "genre"
-      draftGenre = key
-    else if key == "all"
-      draftRegions = []
+      genre = key
+      send savedPrefs = savePrefs(regions, key, tuningStatic, globeTheme)
     else
-      draftRegions = draftRegions.includes(key) ? draftRegions.filter(x => x != key) : draftRegions.concat([key])
-
-  action applySheet
-    sheetOpen = false
-    focus("open-filter")
-    regions = draftRegions
-    genre = draftGenre
-    send savedPrefs = savePrefs(draftRegions, draftGenre, tuningStatic, globeTheme)
-    resetReplacements()
-    sweep([currentId])
+      let next = key == "all" ? [] : regions.includes(key) ? regions.filter(x => x != key) : regions.concat([key])
+      regions = next
+      send savedPrefs = savePrefs(next, genre, tuningStatic, globeTheme)
 
   action restoreLast
     restored = true
@@ -916,7 +879,7 @@ component App
         audio id="tuning-static" testId="tuning-static" src="assets/tuning-static.mp3" paused=false loop=true volume=(muted ? 0 : (volume / 100) * 0.24)
 
       column flex=1 min-height=0 min-width=0 testId="app-content"
-        view flex=1 min-height=0 min-width=0 position="relative" display="flex" testId="panels" inert=anySheetOpen
+        view flex=1 min-height=0 min-width=0 position="relative" display="flex" testId="panels" inert=settingsOpen
           for t in nav.tabs key=t.name
             view role="tabpanel" id=`panel-${t.name}` flex=1 min-height=0 min-width=0 overflow="hidden"
               display=(nav.tab == t.name ? "flex" : "none")
@@ -927,17 +890,12 @@ component App
                     column id="radio-viewport" position="relative" flex=1 min-height=0 overflow="hidden" background-color="paper"
 
                       PageHeader(label=localeName, wide=wide, titleId="locale-title", headerId="radio-header")
-                        row align-items="center" gap=8
-                          button id="open-filter" -exact-press-scale=0.96 press=openSheet testId="open-filter" appearance="none" padding=0
-                            row align-items="center" gap=6 min-height=44 padding="0 16px" border-radius=22 background-color="glassControl"
-                              text filterLabel font-size="min(-exact-footnote, 13px)" font-weight=600 color="ink" testId="filter-label"
-                              text "⌄" font-size="0.875rem" color="ink"
-                          button id="open-settings" -exact-press-scale=0.94 press=openSettings testId="open-settings" appearance="none" padding=0 aria-label=t("settings-aria")
-                            view width=44 height=44 border-radius=22 background-color="glassControl" display="flex" align-items="center" justify-content="center"
-                              svg viewBox="0 0 24 24" width=18 height=18 pointer-events="none" aria-hidden=true
-                                path d="M4 8h16M4 16h16" stroke="ink" stroke-width=1.8 stroke-linecap="round"
-                                circle cx=9 cy=8 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
-                                circle cx=15 cy=16 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
+                        button id="open-settings" -exact-press-scale=0.94 press=openSettings testId="open-settings" appearance="none" padding=0 aria-label=t("settings-aria")
+                          view width=44 height=44 border-radius=22 background-color="glassControl" display="flex" align-items="center" justify-content="center"
+                            svg viewBox="0 0 24 24" width=18 height=18 pointer-events="none" aria-hidden=true
+                              path d="M4 8h16M4 16h16" stroke="ink" stroke-width=1.8 stroke-linecap="round"
+                              circle cx=9 cy=8 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
+                              circle cx=15 cy=16 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
 
                       view position="relative" display="flex" flex=1 min-height=0 width="100%"
                         flex-direction=(wide ? "row" : "column") align-items=(wide ? "center" : "stretch") justify-content="center"
@@ -1132,7 +1090,7 @@ component App
                       view position="absolute" left=0 right=0 bottom=0 height="calc(84px + var(--exact-safe-area-inset-bottom))"
                         background-image="linear-gradient(to bottom, transparent, paper)" pointer-events="none" aria-hidden=true
 
-                  if toastOn and nav.tab == t.name and not anySheetOpen and (toastAct == "" or e.name == "radio")
+                  if toastOn and nav.tab == t.name and not settingsOpen and (toastAct == "" or e.name == "radio")
                     row position="absolute" left=12 right=12 top="calc(var(--exact-safe-area-inset-top) + 110px)" justify-content="center" pointer-events="none" testId="toast" aria-live="polite"
                       if toastAct != ""
                         button -exact-press-scale=0.97 press=tapToast pointer-events="auto" testId="toast-act" appearance="none" padding=0 background-color="transparent" min-width=0 max-width="100%"
@@ -1148,7 +1106,7 @@ component App
       if nav.tab == "radio"
         view position="absolute" top=0 left=0 right=0 height="var(--exact-safe-area-inset-top)" background-color="paper" pointer-events="none" aria-hidden=true
 
-      row role="tablist" appearance="none" testId="tabs" inert=anySheetOpen display=(anySheetOpen ? "none" : "flex")
+      row role="tablist" appearance="none" testId="tabs" inert=settingsOpen display=(settingsOpen ? "none" : "flex")
         position="absolute" left="calc(50% - 103px)" bottom="max(10px, var(--exact-safe-area-inset-bottom))" width=206 height=58
         box-sizing="border-box" padding=4 border-radius=29 backgroundMaterial="glass"
         -exact-glass-tint=`light-dark(rgba(233,246,251,.74), rgba(40,67,90,.78))`
@@ -1162,96 +1120,71 @@ component App
             text t.name == "radio" ? t("tab-radio") : t("tab-library")
               font-size="min(-exact-caption1, 12px)" font-weight=600 color=(nav.tab == t.name ? "ink" : "tabInactive")
 
-      if sheetOpen
-        view position="absolute" inset=0 -exact-press-opacity=0.75 press=cancelSheet testId="sheet-scrim" aria-hidden=true
-          background-color=`light-dark(rgba(19,48,67,.36), rgba(3,13,25,.60))`
-          view position="absolute" left=0 top="var(--exact-safe-area-inset-top)" width="100%" height=44 -exact-press-opacity=0.75 press=cancelSheet testId="sheet-scrim-top" appearance="none"
-        column position="absolute" left=0 right=0 bottom=(wide ? "max(36px, calc(50% - 260px))" : 0)
-          width=(wide ? "min(540px, calc(100% - 48px))" : "100%") margin=(wide ? "0 auto" : "0")
-          testId="filter-sheet" role=(sheetOpen ? "dialog" : "presentation") aria-modal=true aria-label=t("sheet-title") focusin=sheetFocus
-          translate=`0px ${sheetOffset.toFixed(1)}px`
-          max-height=(wide ? "min(620px, calc(100dvh - 80px))" : "calc(100dvh - var(--exact-safe-area-inset-top) - 44px)") min-height=0 box-sizing="border-box" overflow="hidden"
-          background-color="paper" border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
-          border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
-          padding=(wide ? "0 28px 28px" : "0 22px 34px") gap=20
-          box-shadow=(wide ? "0 24px 64px rgba(10,32,52,.28)" : "0 -10px 30px rgba(42,29,21,.2)")
-          padding-bottom=(wide ? "28px" : "max(34px, calc(var(--exact-safe-area-inset-bottom) + 16px))")
-          view height=32 margin-bottom=-15 display="flex" align-items="center" justify-content="center" flex-shrink=0 touch-action="none" pan=dragSheet panrelease=releaseSheet testId="sheet-grabber"
-            view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
-          row align-items="flex-start" justify-content="space-between" gap=8 flex-shrink=0
-            column gap=4 flex=1 min-width=0
-              text t("sheet-title") class=SheetTitle role="heading" aria-level=2 testId="sheet-title"
-              text t("sheet-sub") class=SupportingCopy
-            button id="sheet-cancel" -exact-press-scale=0.96 press=cancelSheet testId="sheet-cancel" appearance="none" padding=0 background-color="transparent" aria-label=t("cancel")
-              view class=SheetAction
-                text t("cancel") class=SheetActionLabel
-          scroll flex-shrink=1 min-height=0 overflow-x="hidden" overscroll-behavior="contain" testId="sheet-scroll"
-            column gap=20
-              for group in ["region", "genre"] key=group
-                column gap=10
-                  text (group == "region" ? t("sheet-regions") : t("sheet-genre")) class=SectionLabel role="heading" aria-level=3
-                  row flex-wrap="wrap" gap=8
-                    for k in (group == "region" ? regionKeys : genreKeys) key=k
-                      button id=`${group}-${k}` -exact-press-scale=0.96 press=selectFilter(group, k) testId=`${group}-${k}` appearance="none" padding=0 border-radius=22 background-color="transparent"
-                        aria-pressed=filterSelected(group, k, draftRegions, draftGenre)
-                        FilterChip(label=(group == "genre" ? genreName(k) : k == "all" ? t("filter-world") : regionName(k)), selected=filterSelected(group, k, draftRegions, draftGenre))
-          column gap=8 flex-shrink=0
-            button id="apply-sheet" -exact-press-scale=0.96 press=applySheet testId="apply-sheet" appearance="none" padding=0 background-color="transparent"
-              view min-height=54 border-radius=27 display="flex" align-items="center" justify-content="center"
-                background-color="brand"
-                text t("sheet-apply") font-size="min(-exact-callout, 16px)" font-weight=700 color="brandInk"
-
       if settingsOpen
-        view position="absolute" inset=0 -exact-press-opacity=0.75 press=closeSettings testId="settings-scrim" aria-hidden=true
-          background-color=`light-dark(rgba(19,48,67,.36), rgba(3,13,25,.60))`
-        column position="absolute" left=0 right=0 bottom=(wide ? "max(36px, calc(50% - 260px))" : 0)
-          width=(wide ? "min(520px, calc(100% - 48px))" : "100%") margin=(wide ? "0 auto" : "0")
-          testId="settings-sheet" role=(settingsOpen ? "dialog" : "presentation") aria-modal=true aria-label=t("settings-title")
-          translate=`0px ${settingsOffset.toFixed(1)}px`
-          max-height=(wide ? "min(620px, calc(100dvh - 80px))" : "calc(100dvh - var(--exact-safe-area-inset-top) - 44px)") min-height=0 box-sizing="border-box" overflow="hidden"
-          background-color="paper" border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
-          border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
-          padding=(wide ? "0 28px 28px" : "0 22px 34px") gap=18
-          box-shadow=(wide ? "0 24px 64px rgba(10,32,52,.28)" : "0 -10px 30px rgba(42,29,21,.2)")
-          padding-bottom=(wide ? "28px" : "max(34px, calc(var(--exact-safe-area-inset-bottom) + 16px))")
-          view height=32 margin-bottom=-14 display="flex" align-items="center" justify-content="center" flex-shrink=0 touch-action="none" pan=dragSettings panrelease=releaseSettings testId="settings-grabber"
-            view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
-          row align-items="center" justify-content="space-between" gap=8 flex-shrink=0
-            text t("settings-title") class=SheetTitle role="heading" aria-level=2 testId="settings-title"
-            button id="settings-close" -exact-press-scale=0.96 press=closeSettings testId="settings-close" appearance="none" padding=0 background-color="transparent" aria-label=t("settings-done")
-              view class=SheetAction
-                text t("settings-done") class=SheetActionLabel
-          scroll flex-shrink=1 min-height=0 overflow-x="hidden" overscroll-behavior="contain" testId="settings-scroll"
-            column gap=18
-              column gap=10
-                text t("settings-theme-heading") class=SectionLabel role="heading" aria-level=3
-                row flex-wrap="wrap" gap=10
-                  for k in themeKeys key=k
-                    button id=`theme-${k}` role="radio" aria-checked=(globeTheme == k) -exact-press-scale=0.97 press=selectTheme(k) testId=`theme-${k}`
-                      appearance="none" padding=0 background-color="transparent" width="calc(50% - 5px)" min-width=0
-                      column width="100%" box-sizing="border-box" gap=8 padding="12px 12px" border-radius=18 align-items="flex-start"
-                        background-color=(globeTheme == k ? "chipBg" : "panel")
-                        border-width=1.5 border-style="solid" border-color=(globeTheme == k ? "brand" : "transparent")
-                        row width="100%" align-items="center" justify-content="space-between"
-                          ThemeGlyph(kind=k, active=(globeTheme == k))
-                          if globeTheme == k
-                            view width=8 height=8 border-radius=4 background-color="brand" aria-hidden=true
-                        column gap=2 align-items="flex-start" width="100%"
-                          text themeName(k) class=CardTitle text-align="start"
-                          text themeSub(k) class=CardDescription text-align="start"
-              column gap=10
-                text t("sheet-prefs") class=SectionLabel role="heading" aria-level=3
-                button id="toggle-static" role="switch" aria-checked=tuningStatic -exact-press-scale=0.98 press=toggleTuningStatic testId="toggle-static" appearance="none" padding=0 border-radius=16 background-color="transparent" width="100%"
-                  row width="100%" box-sizing="border-box" flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding="12px 14px" border-radius=16 background-color="panel"
-                    column gap=2 align-items="flex-start" flex=1 min-width=0
-                      text t("pref-static-title") class=CardTitle text-align="start"
-                      text t("pref-static-sub") class=CardDescription text-align="start"
-                    view min-height=28 padding="0 12px" border-radius=14 display="flex" align-items="center" justify-content="center" flex-shrink=0
-                      background-color=(tuningStatic ? "ink" : "chipBg")
-                      text (tuningStatic ? t("pref-on") : t("pref-off")) font-size="0.75rem" font-weight=600 color=(tuningStatic ? "paper" : "muted")
-              row justify-content="center"
-                link href="https://radio.clothpath.com/privacy/" testId="privacy-policy" min-height=36 display="flex" align-items="center"
-                  text t("privacy-policy") font-size="0.8125rem" color="muted"
+        column position="absolute" inset=0 background-color=`light-dark(rgba(19,48,67,.36), rgba(3,13,25,.60))`
+          view flex=1 press=closeSettings testId="settings-scrim" aria-hidden=true
+          row align-items="stretch" justify-content="center" flex-shrink=0
+            if wide
+              view flex=1 press=closeSettings aria-hidden=true
+            column width=(wide ? 520 : "100%")
+              testId="settings-sheet" role=(settingsOpen ? "dialog" : "presentation") aria-modal=true aria-label=t("settings-title") focusin=sheetFocus
+              translate=`0px ${settingsOffset.toFixed(1)}px`
+              max-height=(wide ? "calc(100dvh - 80px)" : "calc(100dvh - var(--exact-safe-area-inset-top) - 44px)") min-height=0 box-sizing="border-box" overflow="hidden"
+              background-color="paper" border-top-left-radius=(wide ? 28 : 30) border-top-right-radius=(wide ? 28 : 30)
+              border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
+              padding=(wide ? "0 28px 28px" : "0 22px 34px") gap=18
+              box-shadow=(wide ? "0 24px 64px rgba(10,32,52,.28)" : "0 -10px 30px rgba(42,29,21,.2)")
+              padding-bottom=(wide ? "28px" : "max(34px, calc(var(--exact-safe-area-inset-bottom) + 16px))")
+              view height=32 margin-bottom=-14 display="flex" align-items="center" justify-content="center" flex-shrink=0 touch-action="none" pan=dragSettings panrelease=releaseSettings testId="settings-grabber"
+                view width=40 height=5 border-radius=3 background-color="dash" pointer-events="none"
+              row align-items="center" justify-content="space-between" gap=8 flex-shrink=0
+                text t("settings-title") class=SheetTitle role="heading" aria-level=2 testId="settings-title"
+                button id="settings-close" -exact-press-scale=0.96 press=closeSettings testId="settings-close" appearance="none" padding=0 background-color="transparent" aria-label=t("settings-done")
+                  view class=SheetAction
+                    text t("settings-done") class=SheetActionLabel
+              scroll flex-shrink=1 min-height=0 overflow-x="hidden" overflow-y="auto" overscroll-behavior="contain" testId="settings-scroll"
+                column gap=18
+                  for group in ["region", "genre"] key=group
+                    column gap=10
+                      text (group == "region" ? t("sheet-regions") : t("sheet-genre")) class=SectionLabel role="heading" aria-level=3
+                      row flex-wrap="wrap" gap=8
+                        for k in (group == "region" ? regionKeys : genreKeys) key=k
+                          button id=`${group}-${k}` -exact-press-scale=0.96 press=selectFilter(group, k) testId=`${group}-${k}` appearance="none" padding=0 border-radius=22 background-color="transparent"
+                            aria-pressed=filterSelected(group, k, regions, genre)
+                            FilterChip(label=(group == "genre" ? genreName(k) : k == "all" ? t("filter-world") : regionName(k)), selected=filterSelected(group, k, regions, genre))
+                  column gap=10
+                    text t("settings-theme-heading") class=SectionLabel role="heading" aria-level=3
+                    row flex-wrap="wrap" gap=10
+                      for k in themeKeys key=k
+                        button id=`theme-${k}` role="radio" aria-checked=(globeTheme == k) -exact-press-scale=0.97 press=selectTheme(k) testId=`theme-${k}`
+                          appearance="none" padding=0 background-color="transparent" width="calc(50% - 5px)" min-width=0
+                          column width="100%" box-sizing="border-box" gap=8 padding="12px 12px" border-radius=18 align-items="flex-start"
+                            background-color=(globeTheme == k ? "chipBg" : "panel")
+                            border-width=1.5 border-style="solid" border-color=(globeTheme == k ? "brand" : "transparent")
+                            row width="100%" align-items="center" justify-content="space-between"
+                              ThemeGlyph(kind=k, active=(globeTheme == k))
+                              if globeTheme == k
+                                view width=8 height=8 border-radius=4 background-color="brand" aria-hidden=true
+                            column gap=2 align-items="flex-start" width="100%"
+                              text themeName(k) class=CardTitle text-align="start"
+                              text themeSub(k) class=CardDescription text-align="start"
+                  column gap=10
+                    text t("sheet-prefs") class=SectionLabel role="heading" aria-level=3
+                    button id="toggle-static" role="switch" aria-checked=tuningStatic -exact-press-scale=0.98 press=toggleTuningStatic testId="toggle-static" appearance="none" padding=0 border-radius=16 background-color="transparent" width="100%"
+                      row width="100%" box-sizing="border-box" flex-wrap="wrap" align-items="center" justify-content="space-between" gap=12 padding="12px 14px" border-radius=16 background-color="panel"
+                        column gap=2 align-items="flex-start" flex=1 min-width=0
+                          text t("pref-static-title") class=CardTitle text-align="start"
+                          text t("pref-static-sub") class=CardDescription text-align="start"
+                        view min-height=28 padding="0 12px" border-radius=14 display="flex" align-items="center" justify-content="center" flex-shrink=0
+                          background-color=(tuningStatic ? "ink" : "chipBg")
+                          text (tuningStatic ? t("pref-on") : t("pref-off")) font-size="0.75rem" font-weight=600 color=(tuningStatic ? "paper" : "muted")
+                  row justify-content="center"
+                    link id="privacy-policy" href="https://radio.clothpath.com/privacy/" testId="privacy-policy" min-height=36 display="flex" align-items="center"
+                      text t("privacy-policy") font-size="0.8125rem" color="muted"
+            if wide
+              view flex=1 press=closeSettings aria-hidden=true
+          if wide
+            view flex=1 press=closeSettings aria-hidden=true
 
 // Android's native route owner scales incoming top-level destinations. Its
 // tab panels already switch via display; give the other hosts their route metadata.
