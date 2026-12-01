@@ -118,12 +118,6 @@ export function countryLabel(cc: string, zh: boolean): string {
   return result;
 }
 
-export function sphericalCos(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const [x1, y1, z1] = toUnit(lat1, lon1);
-  const [x2, y2, z2] = toUnit(lat2, lon2);
-  return x1 * x2 + y1 * y2 + z1 * z2;
-}
-
 export function nearestCountries(lat: number, lon: number, exclude?: string, limit = 5): string[] {
   const [px, py, pz] = toUnit(lat, lon);
   return getAnchors()

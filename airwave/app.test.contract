@@ -111,6 +111,51 @@ test "swiping the passive globe leaves playback alone" on web
   expect state wantPlay == false
   expect state currentId == ""
 
+test "a globe search tries the selected country five times before searching nearby" on web
+  prefer prefers-reduced-motion reduce
+  answer fetch "https://de1.api.radio-browser.info" with 200 []
+  answer fetch "https://all.api.radio-browser.info" with 200 []
+  clock settle
+  tap "shuffle-globe" drag 64 24 over 300
+  clock data
+  clock +150
+  clock data
+  clock +150
+  clock data
+  clock +300
+  clock data
+  clock +80
+  expect state aimMode == true
+  expect state aimAttempt == 1
+  expect tree has "tuning-hint"
+  clock +900
+  clock data
+  clock +80
+  expect state aimNearby == false
+  expect state aimAttempt == 2
+  clock +900
+  clock data
+  clock +80
+  expect state aimAttempt == 3
+  clock +900
+  clock data
+  clock +80
+  expect state aimAttempt == 4
+  clock +900
+  clock data
+  clock +80
+  expect state aimAttempt == 5
+  expect state aimNearby == false
+  clock +900
+  expect state aimNearby == true
+  clock data
+  clock +80
+  expect state toastAct == "retune"
+  tap "toast-act"
+  expect state aimAttempt == 1
+  expect state aimMode == true
+  clock settle
+
 test "changing filters keeps the current station and playback"
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"confirmed","name":"Tokyo Community Radio","url_resolved":"https://example.org/heard","countrycode":"JP","tags":"jazz"}]
   clock settle

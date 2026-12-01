@@ -4,7 +4,7 @@
 // CORS open. Its house rules ask for an identifiable User-Agent and one `/json/url/{uuid}`
 // per play (which we send from `pushRecent`), and that clients never hard-code one server.
 import { drawShuffleGlobe, getGlobeAim } from './shuffle-globe';
-import { countryLabel, locateAt, sphericalCos } from './globe-geo';
+import { countryLabel, locateAt, nearestCountries } from './globe-geo';
 import type { Answer, Draw, Result, Sources, Storage } from './app.contract.d.ts';
 
 const PRIMARY = 'https://de1.api.radio-browser.info';
@@ -177,6 +177,32 @@ function randomIndex(length: number): number {
   const buf = new Uint32Array(1);
   crypto.getRandomValues(buf);
   return buf[0] % length;
+}
+
+// Keep each response small enough for the native host. Only cache complete country lists.
+async function countryStations(cc: string, excluded: Set<string>): Promise<Candidate[]> {
+  const cached = aimCountryCache.get(cc);
+  if (cached && Date.now() - cached.at < AIM_CACHE_TTL_MS) {
+    const eligible = cached.rows.filter(s => !excluded.has(s.id));
+    if (eligible.length) return eligible;
+  }
+
+  const stations = new Map<string, Candidate>();
+  const pageSize = 250;
+  for (let offset = 0; ; offset += pageSize) {
+    const query = `countrycode=${encodeURIComponent(cc)}&hidebroken=true&is_https=true&order=name&limit=${pageSize}&offset=${offset}`;
+    const page = await getRows(`/json/stations/search?${query}`, 20_000);
+    for (const station of toCandidates(page)) {
+      if (station.countryCode === cc) stations.set(station.id, station);
+    }
+    if (page.length < pageSize) break;
+  }
+  const rows = [...stations.values()];
+  for (const [key, entry] of aimCountryCache) {
+    if (Date.now() - entry.at >= AIM_CACHE_TTL_MS) aimCountryCache.delete(key);
+  }
+  aimCountryCache.set(cc, { at: Date.now(), rows });
+  return rows.filter(s => !excluded.has(s.id));
 }
 
 function hostOf(url: string): string {
@@ -461,63 +487,20 @@ const sources: Sources = {
       moving = false;
     }
     const hit = locateAt(lat, lon);
-    return { lat, lon, moving, cc: hit.cc, exact: hit.exact, label: countryLabel(hit.cc, zh) };
+    const label = COUNTRY_NAMES[hit.cc]?.[zh ? 0 : 1] ?? countryLabel(hit.cc, zh);
+    return { lat, lon, moving, cc: hit.cc, exact: hit.exact, label };
   },
 
-  tuneAtLocation: async ([rev, lat, lon, genreKey, exclude, zh], _store, storage) => {
-    const excluded = new Set(exclude.filter(Boolean));
-    for (const id of await readBrokenIds(storage)) excluded.add(id);
-    const tag = GENRES.has(genreKey) ? genreKey : '';
-    const hit = locateAt(lat, lon);
-    // Strict deduplicated DAG order anchored to the original (lat, lon):
-    // aimed country first, then nearest neighbors by spherical distance so retries
-    // advance A -> B -> C monotonically and can never cycle A -> B -> A.
-    const targets = [...new Set([hit.cc, ...hit.fallbacks])];
-    const budgets = [5000, 3500, 3000, 2500, 2000, 2000, 1800, 1800];
-    let call = 0;
-    const now = Date.now();
-    const fetchCountry = async (cc: string, searchTag: string): Promise<Candidate[]> => {
-      const key = `${cc}|${searchTag}`;
-      const cached = aimCountryCache.get(key);
-      if (cached && now - cached.at < AIM_CACHE_TTL_MS) return cached.rows;
-      if (call >= budgets.length) return [];
-      let query = `hidebroken=true&is_https=true&order=votes&reverse=true&limit=40&countrycode=${encodeURIComponent(cc)}`;
-      if (searchTag) query += `&tag=${encodeURIComponent(searchTag)}`;
-      const rows = toCandidates(await getRows(`/json/stations/search?${query}`, budgets[call++]));
-      if (aimCountryCache.size > 120) aimCountryCache.clear();
-      aimCountryCache.set(key, { at: Date.now(), rows });
-      return rows;
-    };
-    const pickNearest = (rows: Candidate[]): Candidate | null => {
-      // Never fall back to already-excluded stations; returning null forces
-      // strict forward progression to the next nearest country.
-      const eligible = rows.filter(s => !excluded.has(s.id));
-      if (!eligible.length) return null;
-      const withGeo = eligible.filter((s): s is Candidate & { lat: number; lon: number } =>
-        typeof s.lat === 'number' && typeof s.lon === 'number' && Number.isFinite(s.lat) && Number.isFinite(s.lon));
-      if (withGeo.length) {
-        withGeo.sort((a, b) => sphericalCos(lat, lon, b.lat, b.lon) - sphericalCos(lat, lon, a.lat, a.lon));
-        const top = withGeo.slice(0, Math.min(5, withGeo.length));
-        return top[randomIndex(top.length)];
-      }
-      return eligible[randomIndex(Math.min(10, eligible.length))];
-    };
+  tuneAtLocation: async ([rev, lat, lon, origin, nearby, exclude, zh], _store, storage) => {
+    const excluded = await readBrokenIds(storage);
+    for (const id of exclude) excluded.add(id);
+    const countries = nearby ? nearestCountries(lat, lon, origin, 10) : [origin];
     try {
-      for (let i = 0; i < targets.length; i += 1) {
-        const cc = targets[i];
-        const anyCached = aimCountryCache.get(`${cc}|`);
-        if (anyCached && now - anyCached.at < AIM_CACHE_TTL_MS && anyCached.rows.length === 0) continue;
-        const fellBackCountry = hit.exact && i > 0;
-        if (tag) {
-          const tagged = pickNearest(await fetchCountry(cc, tag));
-          if (tagged) {
-            return [{ rev, station: selectedStation(tagged, zh), note: fellBackCountry ? 'nearby' : 'ok' }];
-          }
-        }
-        const anyInCountry = pickNearest(await fetchCountry(cc, ''));
-        if (anyInCountry) {
-          const note = fellBackCountry ? 'nearby' : (tag ? 'relaxed' : 'ok');
-          return [{ rev, station: selectedStation(anyInCountry, zh), note }];
+      for (const cc of countries) {
+        const eligible = await countryStations(cc, excluded);
+        if (eligible.length) {
+          const station = selectedStation(eligible[randomIndex(eligible.length)], zh);
+          return [{ rev, station, note: nearby ? 'nearby' : 'ok' }];
         }
       }
       return [{ rev, station: null, note: 'empty' }];

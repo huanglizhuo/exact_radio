@@ -234,7 +234,7 @@ component App
   state aimLon = 0
   state aimOriginCc = ""
   state aimOriginLabel = ""
-  state aimOriginExact = false
+  state aimAttempt = 1
   state aimFallbackNotified = false
 
   resource time = exactTime() as shape Time else empty()
@@ -333,6 +333,11 @@ component App
     .concat(genreKeys.map((k) => `genre-${k}`))
     .concat(themeKeys.map((k) => `theme-${k}`))
     .concat(["toggle-static", "privacy-policy"]))
+  derive aimAttemptLimit = 5
+  derive aimNearby = aimMode and aimAttempt > aimAttemptLimit
+  derive tuningHint = (not aimMode ? t("tuning-sub")
+    : aimNearby ? t("tuning-nearby", country=aimOriginLabel, count=aimAttemptLimit.toFixed(0))
+    : t("tuning-country", country=aimOriginLabel, attempt=aimAttempt.toFixed(0), count=aimAttemptLimit.toFixed(0)))
   derive picked = aimMode ? pickedAim : pickedShuffle
   derive pickedRev = match first(picked) { case some(p) => p.rev, case none => -1 }
   derive playStatic = tuningStatic and (scanning or buffering) and not staticTimedOut and not muted and radioVisible
@@ -353,7 +358,7 @@ component App
   resource prefs = loadPrefs() as shape Prefs else empty()
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
   resource pickedShuffle = shuffleStation(dialRev, sweepRegions, sweepGenre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
-  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, sweepGenre, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
+  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, aimOriginCc, aimNearby, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
   resource aimState = globeAimState(aimPoll, isZh, androidGlobe, androidRelease, androidAim) when globeSettling as shape GlobeAim else empty()
 
   mutation savedList as shape Reply queue refreshes favs, savedIds
@@ -381,7 +386,7 @@ component App
     after(50, pausePlayback)
   task restore when canRestore
     after(1, restoreLast)
-  task skipOn when autoPending and wantPlay
+  task skipOn when autoPending and (aimMode or wantPlay)
     after(900, autoSkip)
   task adoptPrefs when not prefsAdopted and not pending(prefs)
     after(1, applyPrefs)
@@ -449,7 +454,10 @@ component App
 
   action tapToast
     if toastAct == "retune"
-      tune()
+      if aimMode
+        sweepAt(aimLat, aimLon, aimOriginCc, aimOriginLabel)
+      else
+        tune()
     else if toastAct == "filters"
       clearToast()
       selectTab("radio")
@@ -489,7 +497,7 @@ component App
     aimMode = false
     aimOriginCc = ""
     aimOriginLabel = ""
-    aimOriginExact = false
+    aimAttempt = 1
     aimFallbackNotified = false
 
   action sweep(exclude: string[])
@@ -506,15 +514,15 @@ component App
     dialRev = dialRev + 1
     sweepExclude = exclude
 
-  action sweepAt(lat: number, lon: number, cc: string, exact: bool, label: string)
-    if toastAct != ""
+  action sweepAt(lat: number, lon: number, cc: string, label: string)
+    if toastOn
       clearToast()
     resetReplacements()
     aimMode = true
     aimLat = lat
     aimLon = lon
     aimOriginCc = cc
-    aimOriginExact = exact
+    aimAttempt = 1
     aimOriginLabel = label
     aimFallbackNotified = false
     staticTimedOut = false
@@ -522,7 +530,7 @@ component App
     hostPausePending = false
     tuning = true
     dialRev = dialRev + 1
-    sweepExclude = currentId != "" ? [currentId] : []
+    sweepExclude = []
 
   action retryAim(exclude: string[])
     if toastAct != ""
@@ -548,30 +556,33 @@ component App
               if p.note == "relaxed"
                 showToast(t("toast-relaxed"), "")
             case none
-              finishEmptySweep()
-              // The sweep answered without a station: say what happened
-              // instead of leaving the dial silent about it.
-              if p.note == "offline"
-                showToast(t("toast-network"), "retune")
-              else if p.note == "empty"
-                if aimMode
-                  showToast(t("toast-aim-empty"), "retune")
-                else
-                  showToast(t("toast-empty"), "filters")
+              failedSweep(p.note)
       case none
         tuning = false
-        finishEmptySweep()
+        failedSweep("offline")
 
   action stopTuning
     if tuning
       tuning = false
-      finishEmptySweep()
-      showToast(t("toast-network"), "retune")
+      failedSweep("offline")
 
-  action finishEmptySweep
-    if status == "failed"
-      wantPlay = false
-      autoLeft = 0
+  action failedSweep(note: string)
+    if aimMode and not aimNearby
+      autoPending = true
+    else
+      if status == "failed"
+        wantPlay = false
+        autoLeft = 0
+      if aimNearby
+        let count = aimAttemptLimit.toFixed(0)
+        if note == "offline"
+          showToast(t("toast-aim-offline", country=aimOriginLabel, count=count), "retune")
+        else
+          showToast(t("toast-aim-empty", country=aimOriginLabel, count=count), "retune")
+      else if note == "offline"
+        showToast(t("toast-network"), "retune")
+      else
+        showToast(t("toast-empty"), "filters")
 
   action start(s: Station, prior: string[])
     attempted = prior.concat([s.id])
@@ -636,14 +647,16 @@ component App
           case some(s)
             heard = true
             send logged = pushRecent(s, time.epochAtZero + performanceNow())
-            if aimMode and aimOriginExact and not aimFallbackNotified and aimOriginCc != "" and s.countryCode != "" and s.countryCode != aimOriginCc
+            if aimMode and not aimNearby and not tuning and not autoPending and s.countryCode == aimOriginCc
+              aimAttempt = 1
+            if aimNearby and not globeAiming and not tuning and not autoPending and not aimFallbackNotified and aimOriginCc != "" and s.countryCode != "" and s.countryCode != aimOriginCc
               aimFallbackNotified = true
-              showToast(t("toast-nearby", from=aimOriginLabel, to=placeName(s.country)), "")
+              showToast(t("toast-nearby", from=aimOriginLabel, count=aimAttemptLimit.toFixed(0), to=placeName(s.country)), "")
           case none
 
   action hostPaused(attempt: number)
     // Web emits pause before ended, and can emit another after error.
-    if attempt == mediaRev and not tuning and wantPlay and status != "failed"
+    if attempt == mediaRev and not tuning and not autoPending and wantPlay and status != "failed"
       hostPausePending = true
 
   action pausePlayback
@@ -697,15 +710,18 @@ component App
     errorCode = code
     if currentId != "" and code != "not-allowed"
       send brokenMark = markBroken(currentId, code, time.epochAtZero + performanceNow())
-    if autoLeft > 0 and not tuning
+    if (autoLeft > 0 or (aimMode and not aimNearby)) and not tuning and not globeAiming
       autoPending = true
     else
       wantPlay = false
 
   action autoSkip
-    if autoPending and wantPlay
+    if autoPending and (aimMode or wantPlay)
       autoPending = false
-      autoLeft = autoLeft - 1
+      if aimMode and not aimNearby
+        aimAttempt = aimAttempt + 1
+      else
+        autoLeft = autoLeft - 1
       if aimMode
         retryAim(attempted)
       else
@@ -740,6 +756,8 @@ component App
   action beginGlobeAim
     globeAiming = true
     globeDragged = true
+    if aimMode
+      tuning = false
     globeSettling = false
     aimStillTicks = 0
     autoPending = false
@@ -775,7 +793,7 @@ component App
           globeSettling = false
           globeAiming = false
           aimStillTicks = 0
-          sweepAt(aimState.lat, aimState.lon, aimState.cc, aimState.exact, aimState.label)
+          sweepAt(aimState.lat, aimState.lon, aimState.cc, aimState.label)
         else
           aimStillTicks = aimStillTicks + 1
       else
@@ -956,7 +974,7 @@ component App
                                     text coordinates font-size="min(-exact-caption1, 12px)" font-variant-numeric="tabular-nums" color="muted" testId="station-coordinates"
                                       animation=(still ? "none" : "fadeSlideIn 220ms ease-out both")
                                 else if scanning
-                                  text (aimMode and aimOriginLabel != "" ? t("tuning-country", country=aimOriginLabel) : t("tuning-sub")) class=SupportingCopy
+                                  text tuningHint class=SupportingCopy aria-live="polite" testId="tuning-hint"
                                 else if not hasCurrent
                                   text t("standby-sub") class=SupportingCopy
                               column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 justify-content="center" testId="tag-space"

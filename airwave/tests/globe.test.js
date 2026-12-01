@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { answer, clearAimCache, draw } from '../app.ts';
 import { GlobeCamera } from '../globe-camera.ts';
 import { flagEmoji, locateAt } from '../globe-geo.ts';
@@ -266,7 +266,7 @@ test('Android tunes only to the settled coordinates of the current gesture', asy
     expect(await aim(report)).toMatchObject({ moving: true, cc: '' });
   }
   expect(await aim('["this-release",35.68,139.76]')).toMatchObject({
-    moving: false, cc: 'JP', lat: 35.68, lon: 139.76,
+    moving: false, cc: 'JP', label: 'Japan', lat: 35.68, lon: 139.76,
   });
 });
 
@@ -310,7 +310,10 @@ async function withMockRadio(byKey, fn) {
     const cc = u.searchParams.get('countrycode') || '';
     const tag = u.searchParams.get('tag') || '';
     calls.push(`${cc}|${tag}`);
-    const rows = byKey[`${cc}|${tag}`] ?? [];
+    const pool = byKey[`${cc}|${tag}`] ?? [];
+    const offset = Number(u.searchParams.get('offset') ?? 0);
+    const limit = Number(u.searchParams.get('limit') ?? pool.length);
+    const rows = pool.slice(offset, offset + limit);
     return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
@@ -321,72 +324,71 @@ async function withMockRadio(byKey, fn) {
   }
 }
 
-test('tuneAtLocation falls back strictly A -> B -> C without A -> B -> A cycles and caches empty countries', async () => {
-  // Khartoum, Sudan (exact land hit: SD), followed by strictly ordered nearest neighbors.
-  const hit = locateAt(15.5, 32.5);
-  expect(hit.cc).toBe('SD');
-  expect(hit.exact).toBe(true);
-  const [n1, n2] = hit.fallbacks;
-  expect(n1).toBeTruthy();
-  expect(n2).toBeTruthy();
-  expect(n1).not.toBe('SD');
-  expect(n2).not.toBe('SD');
-  expect(n2).not.toBe(n1);
-
-  await withMockRadio({
-    'SD|': [fakeRow('sd-1', 'SD')],
-    [`${n1}|`]: [fakeRow('n1-1', n1)],
-    [`${n2}|`]: [fakeRow('n2-1', n2)],
-  }, async (calls) => {
-    // 1. Initial aim on SD picks sd-1 with note 'ok'
-    const [r1] = await answer('tuneAtLocation', [1, 15.5, 32.5, 'all', [], true]);
-    expect(r1.station?.id).toBe('sd-1');
-    expect(r1.note).toBe('ok');
-
-    // 2. sd-1 fails playback -> excluded; must NOT re-pick sd-1, must advance to n1 with note 'nearby'
-    const [r2] = await answer('tuneAtLocation', [2, 15.5, 32.5, 'all', ['sd-1'], true]);
-    expect(r2.station?.id).toBe('n1-1');
-    expect(r2.station?.countryCode).toBe(n1);
-    expect(r2.note).toBe('nearby');
-
-    // 3. n1-1 also fails -> excluded; must advance strictly to n2, NEVER back to SD
-    const [r3] = await answer('tuneAtLocation', [3, 15.5, 32.5, 'all', ['sd-1', 'n1-1'], true]);
-    expect(r3.station?.id).toBe('n2-1');
-    expect(r3.station?.countryCode).toBe(n2);
-    expect(r3.note).toBe('nearby');
-
-    // 4. All three excluded and remaining neighbors empty -> terminates cleanly with note 'empty'
-    const [r4] = await answer('tuneAtLocation', [4, 15.5, 32.5, 'all', ['sd-1', 'n1-1', 'n2-1'], true]);
-    expect(r4.station).toBeNull();
-    expect(r4.note).toBe('empty');
-
-    // Cache check: SD| was fetched only once across all 4 calls
-    expect(calls.filter(c => c === 'SD|').length).toBe(1);
-    expect(calls.filter(c => c === `${n1}|`).length).toBe(1);
+test('origin retries refresh exhausted results and nearby picks follow the original distance order', async () => {
+  const { cc, fallbacks: [first, second] } = locateAt(15.5, 32.5);
+  const pools = {
+    [cc + '|']: [fakeRow('local', cc)],
+    [first + '|']: [fakeRow('first', first)],
+    [second + '|']: [fakeRow('second', second)],
+  };
+  await withMockRadio(pools, async calls => {
+    const pick = async (rev, nearby, excluded) =>
+      (await answer('tuneAtLocation', [rev, 15.5, 32.5, cc, nearby, excluded, true]))[0];
+    expect((await pick(1, false, [])).station.id).toBe('local');
+    for (let rev = 2; rev <= 4; rev++) {
+      expect((await pick(rev, false, ['local'])).note).toBe('empty');
+    }
+    pools[cc + '|'].push(fakeRow('new-local', cc));
+    expect((await pick(5, false, ['local'])).station.id).toBe('new-local');
+    expect(calls).toEqual(Array(5).fill(cc + '|'));
+    expect((await pick(6, true, [])).station.countryCode).toBe(first);
+    const next = await pick(7, true, ['first']);
+    expect(next.station.countryCode).toBe(second);
+    expect(next.note).toBe('nearby');
+    expect((await pick(8, true, ['first', 'second'])).note).toBe('empty');
   });
 });
 
-test('tuneAtLocation relaxes genre inside aimed country before hopping neighbors, and does not tag ocean landings as nearby', async () => {
-  await withMockRadio({
-    'JP|jazz': [],
-    'JP|': [fakeRow('jp-pop', 'JP', { tag: 'pop', lat: 35.68, lon: 139.76 })],
-  }, async () => {
-    const [r] = await answer('tuneAtLocation', [1, 35.68, 139.76, 'jazz', [], false]);
-    expect(r.station?.id).toBe('jp-pop');
-    expect(r.station?.countryCode).toBe('JP');
-    expect(r.note).toBe('relaxed');
+test('aiming at Japan draws from the whole country including stations without coordinates', async () => {
+  const rows = Array.from({ length: 600 }, (_, i) =>
+    fakeRow(String(i), 'JP', i < 5 ? { lat: 35, lon: 139 } : { lat: null, lon: null }));
+  await withMockRadio({ 'JP|': rows }, async () => {
+    // Select the final eligible row, past the old vote cutoff and on a later page.
+    const random = spyOn(crypto, 'getRandomValues').mockImplementation(buf => { buf[0] = 599; return buf; });
+    try {
+      const [pick] = await answer('tuneAtLocation', [1, 35.68, 139.76, 'JP', false, [], false]);
+      expect(pick.station?.id).toBe('599');
+      expect(pick.station?.hasCoordinates).toBe(false);
+    } finally {
+      random.mockRestore();
+    }
   });
+});
 
-  // Ocean landing (exact = false) should return note 'ok' even when stepping to a coastal neighbor
+test('a settled drag returns the camera to the selected station even if its ID is unchanged', () => {
+  const cam = new GlobeCamera();
+  const station = motion({ stationId: 'india', destination: [28.6, 77.2] });
+  cam.update({ ...station, mounted: true });
+  cam.update({ ...station, aiming: true, held: true, dragX: -130, time: 20 });
+  const released = { ...station, dragX: -130, release: 1 };
+  cam.update({ ...released, aiming: true, time: 40 });
+  expect(cam.longitude).not.toBeCloseTo(77.2);
+  expect(cam.update({ ...released, aiming: false, time: 200 })).toBe(true);
+  expect(cam.update({ ...released, aiming: false, time: 2500 })).toBe(false);
+  expect(cam.longitude).toBeCloseTo(77.2);
+  expect(cam.latitude).toBeCloseTo(28.6);
+});
+
+test('an ocean landing can use a nearby coastal country', async () => {
   const ocean = locateAt(0, -140);
   expect(ocean.exact).toBe(false);
   const coastal = ocean.fallbacks[0];
   await withMockRadio({
     [`${coastal}|`]: [fakeRow('coast-1', coastal)],
   }, async () => {
-    const [r] = await answer('tuneAtLocation', [2, 0, -140, 'all', [], false]);
+    const [r] = await answer('tuneAtLocation', [2, 0, -140, ocean.cc, true, [], false]);
     expect(r.station?.id).toBe('coast-1');
-    expect(r.note).toBe('ok');
+    expect(r.note).toBe('nearby');
   });
 });
 
@@ -441,7 +443,7 @@ test('markBroken persists tiered TTL blocklist, ignores not-allowed, skips broke
   await withMockRadio({
     'JP|': [fakeRow('bad-decode', 'JP', { lat: 35.68, lon: 139.76 }), fakeRow('good-1', 'JP', { lat: 35.68, lon: 139.76 })],
   }, async () => {
-    const [r] = await answer('tuneAtLocation', [1, 35.68, 139.76, 'all', [], true], null, storage);
+    const [r] = await answer('tuneAtLocation', [1, 35.68, 139.76, 'JP', false, [], true], null, storage);
     expect(r.station?.id).toBe('good-1');
 
     // pushRecent exonerates a station once playback succeeds

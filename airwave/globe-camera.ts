@@ -9,7 +9,7 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const wrap = (value: number) => ((value + 180) % 360 + 360) % 360 - 180;
 
 export interface GlobeInput {
-  time: number; radius: number; mounted: boolean; searching: boolean; still: boolean;
+  time: number; radius: number; mounted: boolean; searching: boolean; aiming: boolean; still: boolean;
   stationId: string; destination?: readonly number[];
   dragX: number; dragY: number; held: boolean; release: number; vx: number; vy: number;
 }
@@ -21,6 +21,7 @@ export class GlobeCamera {
   private time = 0;
   private station = '';
   private searching = false;
+  private aiming = false;
   private searchPeak = 190;
   private searchElapsed = 0;
   private dragX = 0;
@@ -42,9 +43,9 @@ export class GlobeCamera {
   }
 
   update(input: GlobeInput): boolean {
-    const { time, radius, mounted, searching, still, stationId, destination, held } = input;
+    const { time, radius, mounted, searching, aiming, still, stationId, destination, held } = input;
     const startingSearch = searching && !this.searching;
-    const changed = stationId !== this.station || searching !== this.searching;
+    const changed = stationId !== this.station || searching !== this.searching || (this.aiming && !aiming);
     const dx = input.dragX - this.dragX, dy = input.dragY - this.dragY;
     const released = input.release !== this.release;
     const dt = mounted || released ? 0 : Math.max(0, (time - this.time) / 1000);
@@ -58,7 +59,7 @@ export class GlobeCamera {
     if (changed || mounted) {
       this.landing = undefined;
       this.pinOpacity = 1;
-      if (stationId && destination && !searching) {
+      if (stationId && destination && !searching && !aiming) {
         const [lat, lon] = destination;
         if (still || (!this.searching && (mounted || !this.station))) {
           this.latitude = lat;
@@ -101,6 +102,7 @@ export class GlobeCamera {
     this.time = time;
     this.station = stationId;
     this.searching = searching;
+    this.aiming = aiming;
     this.dragX = input.dragX;
     this.dragY = input.dragY;
     this.release = input.release;

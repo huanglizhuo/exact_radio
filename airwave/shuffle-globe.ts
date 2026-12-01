@@ -155,7 +155,7 @@ export function drawShuffleGlobe(
 
   const marker = precise ? [stationLat, stationLon] : capitalCoordinates[cc];
   const cameraMoving = camera.update({ time: frame.time, radius: r,
-    mounted: frame.cause === 'mount', searching, still, stationId, destination: marker ?? countryViews[cc],
+    mounted: frame.cause === 'mount', searching, aiming, still, stationId, destination: marker ?? countryViews[cc],
     dragX, dragY, held, release, vx, vy });
   lastCameraMoving = cameraMoving || held;
   const navigating = aiming || searching;
