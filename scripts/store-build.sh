@@ -12,6 +12,7 @@ case "${1:-}" in
 esac
 case "${1:-}" in
   ios)
+    bun ../scripts/build-mobile-globe.mjs
     export EXACT_PROFILE="$credentials/appstore.mobileprovision"
     EXACT_IDENTITY=$(cat "$credentials/ios-identity")
     export EXACT_IDENTITY
@@ -20,7 +21,7 @@ case "${1:-}" in
     python3 ../scripts/verify-ios-encryption.py "$PWD/target/store/RoamRadio.ipa"
     ;;
   android)
-    bun ../scripts/build-android-globe.mjs
+    bun ../scripts/build-mobile-globe.mjs
     unset EXACT_VARIANT EXACT_VARIANT_APP
     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
     export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"

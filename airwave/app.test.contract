@@ -615,7 +615,7 @@ test "empty book sections switch only when their tab is pressed" on web
   expect tree has "feed-favorites"
   expect state cur.name == "library"
 
-test "instrument selection changes the controls on the radio face" on web, ios, macos, linux, windows
+test "instrument selection changes the controls on the radio face" on web, macos, linux, windows
   clock settle
   tap "open-settings"
   tap "theme-pure"
@@ -629,15 +629,15 @@ test "instrument selection changes the controls on the radio face" on web, ios, 
   expect tree has "lon-drum"
   expect tree has "lat-drum"
 
-test "Android sends the chosen instrument to the accelerated dial" on android
+test "mobile sends the chosen instrument to the accelerated dial" on android, ios
   clock settle
   tap "open-settings"
   tap "theme-pure"
   tap "settings-close"
   expect state globeTheme == "pure"
-  expect tree has "android-dial"
+  expect tree has "mobile-dial"
   tap "open-settings"
   tap "theme-soyuz"
   tap "settings-close"
   expect state globeTheme == "soyuz"
-  expect tree has "android-dial"
+  expect tree has "mobile-dial"

@@ -477,9 +477,9 @@ const sources: Sources = {
     }
   },
 
-  globeAimState: ([_tick, zh, android, release, reported]) => {
+  globeAimState: ([_tick, zh, mobile, release, reported]) => {
     let { lat, lon, moving } = getGlobeAim();
-    if (android) {
+    if (mobile) {
       // Only the camera that painted this release can resolve its station.
       const point = readDialRelease(reported, release);
       if (!point) return { lat: 0, lon: 0, moving: true, cc: '', exact: false, label: '' };

@@ -260,7 +260,7 @@ test('flywheel spin and unidirectional landing use elapsed time consistently on 
   }
 });
 
-test('Android tunes only to the settled coordinates of the current gesture', async () => {
+test('the mobile dial tunes only to the settled coordinates of the current gesture', async () => {
   const aim = report => answer('globeAimState', [1, false, true, 'this-release', report]);
   for (const report of ['', 'invalid', '["old-release",35,139]', '["this-release",100,139]']) {
     expect(await aim(report)).toMatchObject({ moving: true, cc: '' });

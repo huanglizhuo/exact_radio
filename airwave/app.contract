@@ -225,8 +225,8 @@ component App
   state globeAiming = false
   state globeSettling = false
   state globeDragged = false
-  state androidRelease = ""
-  state androidAim = ""
+  state dialRelease = ""
+  state dialAim = ""
   state aimPoll = 0
   state aimStillTicks = 0
   state aimMode = false
@@ -286,13 +286,13 @@ component App
   derive globeHasCoord = match globeStation { case some(s) => s.hasCoordinates, case none => false }
   derive globeCc = match globeStation { case some(s) => s.countryCode, case none => "" }
   derive radioVisible = nav.tab == "radio" and page.visibilityState != "hidden" and not settingsOpen
-  derive androidGlobe = page.platform == "android"
+  derive mobileGlobe = page.platform == "android" or page.platform == "ios"
   derive dialAiming = globeAiming or (aimMode and (tuning or autoPending))
-  derive dialFrame = (androidGlobe ? `globe|${globeSearching}|${encodeURIComponent(globeId)}|${globeLat}|${globeLon}|${globeHasCoord}|${globeCc}|${still or not radioVisible}|${media.prefersColorScheme == "dark"}|${dialAiming}|${globeTheme}|${nav.tab == "radio" and page.visibilityState != "hidden"}|${scanning and not aimMode}` : "")
-  task syncAndroidDial when androidGlobe key=dialFrame
+  derive dialFrame = (mobileGlobe ? `globe|${globeSearching}|${encodeURIComponent(globeId)}|${globeLat}|${globeLon}|${globeHasCoord}|${globeCc}|${still or not radioVisible}|${media.prefersColorScheme == "dark"}|${dialAiming}|${globeTheme}|${nav.tab == "radio" and page.visibilityState != "hidden"}|${scanning and not aimMode}` : "")
+  task syncMobileDial when mobileGlobe key=dialFrame
     after(1, sendDialFrame)
   action sendDialFrame
-    postMessage(dialFrame, "android-dial")
+    postMessage(dialFrame, "mobile-dial")
   action receiveDialFrame(message: string)
     if message == "ready"
       sendDialFrame()
@@ -304,10 +304,10 @@ component App
       globeAiming = false
       globeSettling = false
     else if message.startsWith("release:")
-      androidRelease = message.slice(8)
+      dialRelease = message.slice(8)
       releaseGlobe(0, 0)
     else if message.startsWith("[")
-      androidAim = message
+      dialAim = message
 
   derive skyAnimation = "none"
   derive shuffleLocked = scanning or buffering or (wantPlay and status == "reconnecting")
@@ -359,7 +359,7 @@ component App
   resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
   resource pickedShuffle = shuffleStation(dialRev, sweepRegions, sweepGenre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
   resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, aimOriginCc, aimNearby, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
-  resource aimState = globeAimState(aimPoll, isZh, androidGlobe, androidRelease, androidAim) when globeSettling as shape GlobeAim else empty()
+  resource aimState = globeAimState(aimPoll, isZh, mobileGlobe, dialRelease, dialAim) when globeSettling as shape GlobeAim else empty()
 
   mutation savedList as shape Reply queue refreshes favs, savedIds
   mutation logged as shape Reply queue refreshes foot
@@ -923,8 +923,8 @@ component App
                         column width="100%" flex=1 min-height=0 min-width=0 height=(wide ? "100%" : "auto") box-sizing="border-box" padding=(wide ? "0" : "10px 16px 14px") align-items="center" justify-content="center" position="relative" overflow="hidden"
                           view position="relative" width="100%" height="100%" max-height=(wide ? "min(560px, 72vh)" : 390) max-width=(wide ? 560 : 390)
                             testId="shuffle-globe" aria-label=t("globe-aria")
-                            if androidGlobe
-                              iframe id="android-dial" testId="android-dial" src="/assets/android-globe.html" load=sendDialFrame message=receiveDialFrame position="absolute" inset=0 width="100%" height="100%" border-width=0
+                            if mobileGlobe
+                              iframe id="mobile-dial" testId="mobile-dial" src="/assets/mobile-globe.html" load=sendDialFrame message=receiveDialFrame position="absolute" inset=0 width="100%" height="100%" border-width=0
                             else
                               canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, dialAiming, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
                               view position="absolute" inset=0 touch-action="none" pan=dragGlobe panrelease=releaseGlobe

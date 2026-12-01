@@ -1,6 +1,5 @@
-// Android's ordinary Exact canvas is software-rasterized. Keep drawing and pointer
-// sampling together on the accelerated local canvas. Only gesture boundaries and
-// the final geographic fix need to cross back into the app.
+// Sample pointers and draw in the same browser frame on iOS and Android.
+// Only gesture boundaries and settled coordinates cross the native bridge.
 import { drawShuffleGlobe, getGlobeAim } from './shuffle-globe';
 import type { Ctx2D } from './app.contract.d.ts';
 

@@ -18,7 +18,11 @@ source ../.tools/env.sh
 # of the "prod" stream; a binary rebuilt after releases exist can instead pass
 # EXACT_UPDATE_RECEIPT=<origin>/.exact/prod/<compat>/releases/<release>.json.
 case "$TARGET" in
-  ios) EXACT=$(python3 ../scripts/mobile-sdk.py); export EXACT ;;
+  ios)
+    bun ../scripts/build-mobile-globe.mjs
+    EXACT=$(python3 ../scripts/mobile-sdk.py)
+    export EXACT
+    ;;
 esac
 case "$TARGET" in
   mac)    EXACT_UPDATE_GENESIS=1 bun exact.mjs mac --release ;;

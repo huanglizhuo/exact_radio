@@ -2,7 +2,7 @@
   "name": "airwave",
   "private": true,
   "scripts": {
-    "android": "bun ../scripts/build-android-globe.mjs && EXACT=$(python3 ../scripts/mobile-sdk.py) bun exact.mjs android",
+    "android": "bun ../scripts/build-mobile-globe.mjs && EXACT=$(python3 ../scripts/mobile-sdk.py) bun exact.mjs android",
     "build": "bun exact.mjs web-build --out dist",
     "start": "bun exact.mjs serve dist"
   },
