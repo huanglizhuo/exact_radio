@@ -165,7 +165,13 @@ style SupportingCopy
 style Metadata
   font-size="0.8125rem" color="muted"
 
+shape ListeningAccess
+  revision: number
+  result: string
+
 component App
+  state geoRevision = 0
+  state geoApproved = false
   state wantPlay = false
   state status = "idle"
   state errorCode = ""
@@ -243,6 +249,7 @@ component App
 
   derive toastOn = toastText != ""
   derive epoch = time.epochAtZero + nowMs
+  derive licensedCatalog = page.platform == "ios" or page.platform == ""
   derive isZh = time.resolvedLocale.startsWith("zh")
   derive localeName = t("app-name")
   derive still = media.prefersReducedMotion
@@ -268,8 +275,8 @@ component App
   derive coordinates = `${(curLat < 0 ? -curLat : curLat).toFixed(2)}°${curLat < 0 ? "S" : "N"} · ${(curLon < 0 ? -curLon : curLon).toFixed(2)}°${curLon < 0 ? "W" : "E"}`
   derive curLon = match faceStation { case some(s) => s.lon, case none => 0 }
   derive curTagline = match current { case some(s) => s.tagline, case none => "" }
-  derive curArtwork = match current { case some(s) => s.favicon, case none => "" }
-  derive curStream = match current { case some(s) => (triedFallback and s.fallback != "" ? s.fallback : s.stream), case none => "" }
+  derive curArtwork = match current { case some(s) => (licensedCatalog ? "" : s.favicon), case none => "" }
+  derive curStream = match current { case some(s) => (licensedCatalog ? (s.id == "ltbr-live" or s.id == "ltbr-no-dj" ? `https://radio.clothpath.com/ios-radio/${s.id}` : "") : triedFallback and s.fallback != "" ? s.fallback : s.stream), case none => "" }
   // Android must paint the enabled face and glyph in the same frame as the media update.
   derive animatePlayButton = not still and page.platform != "android"
   derive playing = wantPlay and status == "playing"
@@ -329,13 +336,13 @@ component App
   derive curLat = match faceStation { case some(s) => s.lat, case none => 0 }
   derive curCountryCode = match faceStation { case some(s) => s.countryCode, case none => "" }
   derive sheetStops = (["settings-close"]
-    .concat(regionKeys.map((k) => `region-${k}`))
-    .concat(genreKeys.map((k) => `genre-${k}`))
+    .concat((licensedCatalog ? [] : regionKeys).map((k) => `region-${k}`))
+    .concat((licensedCatalog ? [] : genreKeys).map((k) => `genre-${k}`))
     .concat(themeKeys.map((k) => `theme-${k}`))
     .concat(["toggle-static", "privacy-policy"]))
   derive aimAttemptLimit = 5
   derive aimNearby = aimMode and aimAttempt > aimAttemptLimit
-  derive tuningHint = (not aimMode ? t("tuning-sub")
+  derive tuningHint = (licensedCatalog ? t("ios-live-scope") : not aimMode ? t("tuning-sub")
     : aimNearby ? t("tuning-nearby", country=aimOriginLabel, count=aimAttemptLimit.toFixed(0))
     : t("tuning-country", country=aimOriginLabel, attempt=aimAttempt.toFixed(0), count=aimAttemptLimit.toFixed(0)))
   derive picked = aimMode ? pickedAim : pickedShuffle
@@ -347,19 +354,39 @@ component App
     : not namedPlayback ? ""
     : failedPlayer ? t("row-failed")
     : buffering or status == "reconnecting" ? t("row-connecting") : "")
-  derive errorHint = (errorCode == "network" ? t("error-network")
+  derive errorHint = (licensedCatalog ? t("ios-playback-error") : errorCode == "network" ? t("error-network")
     : errorCode == "decode" ? t("error-decode")
     : errorCode == "src-not-supported" ? t("error-src")
     : errorCode == "not-allowed" ? t("error-blocked") : t("error-other"))
 
-  resource favs = loadFavorites(isZh) when needsBookRows as shape Station[] else empty()
-  resource savedIds = loadFavoriteIds() when hasCurrent and not needsBookRows as shape string[] else empty()
-  resource lastPlayed = lastStation(isZh) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty() transient
+  resource favs = loadFavorites(isZh, licensedCatalog) when needsBookRows as shape Station[] else empty()
+  resource savedIds = loadFavoriteIds(licensedCatalog) when hasCurrent and not needsBookRows as shape string[] else empty()
+  resource lastPlayed = lastStation(isZh, licensedCatalog) when not restored and not hasCurrent and not needsBookRows as shape Station[] else empty() transient
   resource prefs = loadPrefs() as shape Prefs else empty()
-  resource foot = footprint(isZh, time.utcOffset) when needsBookRows as shape Footprint else empty()
-  resource pickedShuffle = shuffleStation(dialRev, sweepRegions, sweepGenre, sweepExclude, isZh) when tuning and not aimMode as shape DialPick[] else empty()
-  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, aimOriginCc, aimNearby, sweepExclude, isZh) when tuning and aimMode as shape DialPick[] else empty()
+  resource foot = footprint(isZh, time.utcOffset, licensedCatalog) when needsBookRows as shape Footprint else empty()
+  resource pickedShuffle = shuffleStation(dialRev, sweepRegions, sweepGenre, sweepExclude, isZh, licensedCatalog) when tuning and not aimMode as shape DialPick[] else empty()
+  resource pickedAim = tuneAtLocation(dialRev, aimLat, aimLon, aimOriginCc, aimNearby, sweepExclude, isZh, licensedCatalog) when tuning and aimMode as shape DialPick[] else empty()
   resource aimState = globeAimState(aimPoll, isZh, mobileGlobe, dialRelease, dialAim) when globeSettling as shape GlobeAim else empty()
+
+  resource access = listeningAccess(geoRevision, page.visibilityState) when licensedCatalog and wantPlay and hasCurrent as shape ListeningAccess[] else empty() transient
+
+  task checkAccess when licensedCatalog and wantPlay and hasCurrent
+    every(30000, refreshAccess)
+  task applyAccess when licensedCatalog and wantPlay and not pending(access) and access.length > 0 key=geoRevision
+    after(1, applyListeningAccess)
+
+  action refreshAccess
+    geoRevision = geoRevision + 1
+
+  action applyListeningAccess
+    match first(access)
+      case some(check)
+        if check.revision == geoRevision
+          geoApproved = check.result == "allowed"
+          if not geoApproved
+            pausePlayback()
+            showToast(check.result == "territory" ? t("ios-territory") : t("toast-network"), "")
+      case none
 
   mutation savedList as shape Reply queue refreshes favs, savedIds
   mutation logged as shape Reply queue refreshes foot
@@ -567,7 +594,10 @@ component App
       failedSweep("offline")
 
   action failedSweep(note: string)
-    if aimMode and not aimNearby
+    if licensedCatalog and (note == "territory" or note == "no-listing")
+      autoPending = false
+      showToast(note == "territory" ? t("ios-territory") : t("ios-no-listing"), "")
+    else if aimMode and not aimNearby
       autoPending = true
     else
       if status == "failed"
@@ -626,6 +656,9 @@ component App
       resumePlayback()
 
   action resumePlayback
+    if licensedCatalog
+      geoApproved = false
+      refreshAccess()
     wantPlay = true
     status = "loading"
 
@@ -646,7 +679,7 @@ component App
         match current
           case some(s)
             heard = true
-            send logged = pushRecent(s, time.epochAtZero + performanceNow())
+            send logged = pushRecent(s, time.epochAtZero + performanceNow(), licensedCatalog)
             if aimMode and not aimNearby and not tuning and not autoPending and s.countryCode == aimOriginCc
               aimAttempt = 1
             if aimNearby and not globeAiming and not tuning and not autoPending and not aimFallbackNotified and aimOriginCc != "" and s.countryCode != "" and s.countryCode != aimOriginCc
@@ -736,11 +769,11 @@ component App
     if not favoriteDisabled
       match current
         case some(s)
-          send savedList = setFavorite(s, not isFav)
+          send savedList = setFavorite(s, not isFav, licensedCatalog)
         case none
 
   action removeFav(s: Station)
-    send savedList = setFavorite(s, false)
+    send savedList = setFavorite(s, false, licensedCatalog)
 
   action dragGlobe(dx: number, dy: number)
     if not (scanning and not aimMode)
@@ -885,7 +918,7 @@ component App
       navigationKey=`${cur.id}` navigate=follow keycapture=sheetKeys
 
       // A restored station stays paused until the listener requests playback.
-      if hasCurrent and mediaRev > 0
+      if hasCurrent and curStream != "" and mediaRev > 0 and (not licensedCatalog or geoApproved)
         for attempt in [mediaRev] key=attempt
           audio id="player" testId="player" src=curStream paused=(not wantPlay) volume=(muted ? 0 : volume / 100) muted=muted
             metadata=MediaMetadata(title=(showStation ? curName : localeName), artist=(showStation ? curTagline : ""), album=localeName, artwork=(showStation ? curArtwork : ""))
@@ -956,7 +989,7 @@ component App
                                 text statusLabel font-size="min(-exact-caption1, 12px)" color="muted" font-weight=600 testId="status-label" aria-live="polite"
                               column height="3.75rem" flex-shrink=0 padding=0 justify-content=(scanning ? "center" : "flex-start") gap=8 testId="station-caption"
                                 if showFaceInfo or (not hasCurrent and not scanning)
-                                  text (showFaceInfo ? curName : t("status-empty-title")) height="100%" width="100%" font-size="1.625rem" font-weight=600 line-height=1.15 color="ink"
+                                  text (showFaceInfo ? curName : (licensedCatalog ? "London Tower Block Radio" : t("status-empty-title"))) height="100%" width="100%" font-size="1.625rem" font-weight=600 line-height=1.15 color="ink"
                                     line-clamp=2 overflow="hidden" overflow-wrap="break-word" hyphens="none" text-overflow="ellipsis" testId="now-title"
                                     animation=(still or not showFaceInfo ? "none" : "fadeSlideIn 220ms ease-out both")
                                 else if scanning
@@ -976,7 +1009,7 @@ component App
                                 else if scanning
                                   text tuningHint class=SupportingCopy aria-live="polite" testId="tuning-hint"
                                 else if not hasCurrent
-                                  text t("standby-sub") class=SupportingCopy
+                                  text (licensedCatalog ? t("ios-live-scope") : t("standby-sub")) class=SupportingCopy
                               column height="calc(2.75rem + 6px)" flex-shrink=0 min-width=0 padding=0 justify-content="center" testId="tag-space"
                                 if failedPlayer
                                   row role="alert" align-items="center" flex-wrap="wrap" gap=8 padding="0 8px" testId="player-error"
@@ -1162,7 +1195,9 @@ component App
                     text t("settings-done") class=SheetActionLabel
               scroll flex-shrink=1 min-height=0 overflow-x="hidden" overflow-y="auto" overscroll-behavior="contain" testId="settings-scroll"
                 column gap=18
-                  for group in ["region", "genre"] key=group
+                  if licensedCatalog
+                    text t("ios-live-scope") class=SupportingCopy
+                  for group in (licensedCatalog ? [] : ["region", "genre"]) key=group
                     column gap=10
                       text (group == "region" ? t("sheet-regions") : t("sheet-genre")) class=SectionLabel role="heading" aria-level=3
                       row flex-wrap="wrap" gap=8

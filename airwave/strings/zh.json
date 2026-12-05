@@ -1,4 +1,8 @@
 {
+  "ios-live-scope": "英国网络可收听伦敦 LTBR FM 完整版或无主持版。轻点随机调台开始收听。",
+  "ios-territory": "本版直播仅向英国网络开放。",
+  "ios-no-listing": "此地暂无已获许可的电台。请选择英国，或轻点随机调台。",
+  "ios-playback-error": "请检查网络连接。直播仅向英国网络开放。",
   "privacy-policy": "隐私政策",
   "globe-aria": "电台地球仪",
   "app-name": "漫游电台",

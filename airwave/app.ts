@@ -20,6 +20,7 @@ const BROKEN_SOFT_TTL_MS = 24 * 60 * 60 * 1000;
 const UA = 'RoamRadio/0.2 (Exact; radio-browser client)';
 
 export const grants = [
+  'net.fetch https://radio.clothpath.com',
   `net.fetch ${PRIMARY}`,
   `net.fetch ${ALIAS}`,
   'fs.read app:/data',
@@ -358,18 +359,57 @@ function repairStation(v: unknown, zh?: boolean): Station | null {
   };
 }
 
-function readFavorites(storage: Storage, zh?: boolean): Promise<Station[]> {
-  return readJson(storage, FAVORITES, (value) => repairStation(value, zh));
+// An iOS upgrade may encounter favorites from the unrestricted directory.
+const IOS_STATIONS = [
+  { id: 'ltbr-live', name: 'LTBR FM' },
+  { id: 'ltbr-no-dj', name: 'LTBR FM · No DJ' },
+];
+const IOS_RADIO = 'https://radio.clothpath.com/ios-radio/';
+
+function licensedStation(id: unknown, zh = false): Station | null {
+  const feed = IOS_STATIONS.find(station => station.id === id);
+  if (!feed) return null;
+  const country = zh ? '英国' : 'United Kingdom';
+  return {
+    ...feed, country, countryEn: 'United Kingdom', countryCode: 'GB', flag: flagOf('GB'),
+    stream: IOS_RADIO + feed.id, fallback: '', favicon: '', tags: ['London Tower Block Radio'],
+    tagline: country + ' · London Tower Block Radio', hasCoordinates: true, lat: 51.51, lon: -0.13,
+  };
+}
+
+async function ukAccess() {
+  try {
+    const response = await fetch(IOS_RADIO + 'availability', { exactTimeout: 3000 });
+    if (!response.ok) return 'offline';
+    const result = await response.json() as { allowed?: boolean };
+    return result.allowed === true ? 'allowed' : 'territory';
+  } catch {
+    return 'offline';
+  }
+}
+
+async function pickLicensed(rev: number, exclude: string[], zh: boolean, origin?: string) {
+  if (origin !== undefined && origin !== 'GB') return [{ rev, station: null, note: 'no-listing' }];
+  const access = await ukAccess();
+  if (access !== 'allowed') return [{ rev, station: null, note: access }];
+  const available = IOS_STATIONS.filter(station => !exclude.includes(station.id));
+  const feed = available.length ? available[randomIndex(available.length)] : undefined;
+  return [{ rev, station: licensedStation(feed?.id, zh), note: feed ? 'ok' : 'empty' }];
+}
+
+function readFavorites(storage: Storage, zh?: boolean, ios = false): Promise<Station[]> {
+  return readJson<Station>(storage, ios ? 'app:/data/ios-favorites.json' : FAVORITES,
+    (value) => ios ? licensedStation((value as Station | null)?.id, zh) : repairStation(value, zh));
 }
 
 type RecentEntry = { station: Station; at: number };
 
-function readRecent(storage: Storage, zh?: boolean, limit?: number): Promise<RecentEntry[]> {
-  return readJson(storage, RECENT, (value) => {
+function readRecent(storage: Storage, zh?: boolean, limit?: number, ios = false): Promise<RecentEntry[]> {
+  return readJson(storage, ios ? 'app:/data/ios-recent.json' : RECENT, (value) => {
     if (!value || typeof value !== 'object') return null;
     const row = value as Record<string, unknown>;
     // Before history had timestamps, its entries were plain stations.
-    const station = repairStation(row.station ?? row, zh);
+    const station = ios ? licensedStation((row.station as Station | undefined)?.id, zh) : repairStation(row.station ?? row, zh);
     return station ? { station, at: row.station ? asNumber(row.at) : 0 } : null;
   }, limit);
 }
@@ -401,6 +441,7 @@ function localDay(at: number, offsetMinutes: number): number | null {
 }
 
 const sources: Sources = {
+  listeningAccess: async ([revision]) => [{ revision, result: await ukAccess() }],
   // Widths come from the native text layout at the current system font size.
   // Skip a chip wider than the receiver without spending a row on it.
   fitTags: ([tags, widths, available]) => {
@@ -421,7 +462,8 @@ const sources: Sources = {
     return visible;
   },
 
-  shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh], _store, storage) => {
+  shuffleStation: async ([rev, regionKeys, genreKey, exclude, zh, ios], _store, storage) => {
+    if (ios) return pickLicensed(rev, exclude, zh);
     const codes = regionKeys.flatMap((k) => REGIONS[k] ?? []);
     const excluded = new Set(exclude.filter(Boolean));
     for (const id of await readBrokenIds(storage)) excluded.add(id);
@@ -491,7 +533,8 @@ const sources: Sources = {
     return { lat, lon, moving, cc: hit.cc, exact: hit.exact, label };
   },
 
-  tuneAtLocation: async ([rev, lat, lon, origin, nearby, exclude, zh], _store, storage) => {
+  tuneAtLocation: async ([rev, lat, lon, origin, nearby, exclude, zh, ios], _store, storage) => {
+    if (ios) return pickLicensed(rev, exclude, zh, origin);
     const excluded = await readBrokenIds(storage);
     for (const id of exclude) excluded.add(id);
     const countries = nearby ? nearestCountries(lat, lon, origin, 10) : [origin];
@@ -510,10 +553,10 @@ const sources: Sources = {
   },
 
   // Use the same confirmed plays for the date groups, country counts and last station.
-  footprint: async ([zh, offsetMinutes], _store, storage) => {
+  footprint: async ([zh, offsetMinutes, ios], _store, storage) => {
     const counts = new Map<string, CountryCount>();
     let previousDay: number | null | undefined;
-    const recent = (await readRecent(storage, zh)).map(({ station, at }) => {
+    const recent = (await readRecent(storage, zh, undefined, ios)).map(({ station, at }) => {
       const cc = station.countryCode || '??';
       const entry = counts.get(cc);
       if (entry) entry.count += 1;
@@ -527,36 +570,38 @@ const sources: Sources = {
     return { countryCount: countries.length, stationCount: recent.length, countries, recent };
   },
 
-  lastStation: async ([zh], _store, storage) =>
-    (await readRecent(storage, zh, 1)).map(entry => entry.station),
+  lastStation: async ([zh, ios], _store, storage) =>
+    (await readRecent(storage, zh, 1, ios)).map(entry => entry.station),
 
-  loadFavoriteIds: (_args, _store, storage) =>
+  loadFavoriteIds: async ([ios], _store, storage) => ios ? (await readFavorites(storage, false, true)).map(s => s.id) :
     readJson(storage, FAVORITES, row => isStoredStation(row) ? row.id : null),
 
-  loadFavorites: ([zh], _store, storage) =>
-    readFavorites(storage, zh),
+  loadFavorites: ([zh, ios], _store, storage) =>
+    readFavorites(storage, zh, ios),
 
-  setFavorite: async ([station, favorited], _store, storage) => {
-    const kept = await readFavorites(storage);
+  setFavorite: async ([station, favorited, ios], _store, storage) => {
+    if (ios && !licensedStation(station.id)) return { ok: false };
+    const kept = await readFavorites(storage, undefined, ios);
     const existing = kept.findIndex((item) => item.id === station.id);
     if (favorited !== (existing >= 0)) {
       if (favorited) kept.unshift(station);
       else kept.splice(existing, 1);
-      await writeJson(storage, FAVORITES, kept);
+      await writeJson(storage, ios ? 'app:/data/ios-favorites.json' : FAVORITES, kept);
     }
     return { ok: true };
   },
 
-  pushRecent: async ([station, now], _store, storage) => {
-    const entries = await readRecent(storage);
+  pushRecent: async ([station, now, ios], _store, storage) => {
+    if (ios && !licensedStation(station.id)) return { ok: false };
+    const entries = await readRecent(storage, undefined, undefined, ios);
     const next = [{ station, at: now }, ...entries.filter((e) => e.station.id !== station.id)].slice(0, RECENT_LIMIT);
-    await writeJson(storage, RECENT, next);
+    await writeJson(storage, ios ? 'app:/data/ios-recent.json' : RECENT, next);
     // Exonerate a station from the local broken cache once playback succeeds.
     const broken = await readBrokenEntries(storage, now > 0 ? now : Date.now());
     if (broken.some((b) => b.id === station.id)) {
       await writeBrokenEntries(storage, broken.filter((b) => b.id !== station.id));
     }
-    reportClick(station.id);
+    if (!ios) reportClick(station.id);
     return { ok: true };
   },
 

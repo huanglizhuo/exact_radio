@@ -24,7 +24,8 @@
         <h2>保存在设备上的内容</h2>
         <p>应用将收藏、最近收听和筛选偏好保存在设备上。使用这些功能无需注册账号。地球上的位置来自电台目录中的电台坐标。清除应用数据或删除应用可清理本机记录。</p>
         <h2>搜台和播放时的网络请求</h2>
-        <p>应用向 Radio Browser 请求电台目录与筛选结果，播放成功时会向其发送电台 ID，用于电台收听计数。请求包含应用标识信息，接收服务器可以看到连接的 IP 地址。Radio Browser 说明，为避免同一电台重复计数，会将用于计数的 IP 地址保留 24 小时。<a href="https://www.radio-browser.info/faq">Radio Browser 常见问题</a>。播放直播和显示台标时，设备会直接连接相应的电台、图片服务或其分发网络。各服务按其政策处理这些请求和访问日志。</p>
+        <p>iOS 1.0.3 使用内置的 LTBR FM 台单。Cloudflare 根据连接的 IP 地址判断国家或地区，用于核对收听资格。App 不请求 GPS、不保存听众位置，也不联系 Radio Browser。符合条件的连接由 LTBR FM 直接提供直播音频。</p>
+        <p>在使用社区目录的平台上，应用向 Radio Browser 请求电台目录与筛选结果，播放成功时会向其发送电台 ID，用于电台收听计数。请求包含应用标识信息，接收服务器可以看到连接的 IP 地址。Radio Browser 说明，为避免同一电台重复计数，会将用于计数的 IP 地址保留 24 小时。<a href="https://www.radio-browser.info/faq">Radio Browser 常见问题</a>。播放直播和显示台标时，设备会直接连接相应的电台、图片服务或其分发网络。各服务按其政策处理这些请求和访问日志。</p>
         <h2>网站和联系</h2>
         <p>网站由 Cloudflare Pages 托管。发送支持邮件时，我们会收到你的邮箱和你主动提供的信息，用于处理请求。可通过 <a href="mailto:lizhuo.huang@outlook.com">lizhuo.huang@outlook.com</a> 咨询隐私问题或请求删除曾发给我们的个人信息。</p>
       </div>
@@ -34,7 +35,8 @@
         <h2>Data stored on your device</h2>
         <p>Roam Radio stores favorites, recent stations and filters on your device. No account is required. Globe coordinates describe stations. You can remove local records by clearing app data or deleting the app.</p>
         <h2>Network requests during browsing and playback</h2>
-        <p>When you browse or tune in, the app requests station listings from Radio Browser and sends the station ID after playback starts for its listening counter. Requests identify the app and expose the connecting IP address to the server. Radio Browser states that it retains the IP address used for the count for 24 hours to deduplicate plays. See its <a href="https://www.radio-browser.info/faq">FAQ</a>. Audio streams and station artwork load directly from the corresponding providers or their delivery networks. Their policies govern their handling of requests and logs.</p>
+        <p>On iOS 1.0.3, the app uses a built-in LTBR FM listing. Cloudflare determines the connection country from the network IP address for playback eligibility. The app does not request GPS, store the listener’s location, or contact Radio Browser. For eligible connections, live audio comes directly from LTBR FM.</p>
+        <p>On platforms using the community directory, when you browse or tune in, the app requests station listings from Radio Browser and sends the station ID after playback starts for its listening counter. Requests identify the app and expose the connecting IP address to the server. Radio Browser states that it retains the IP address used for the count for 24 hours to deduplicate plays. See its <a href="https://www.radio-browser.info/faq">FAQ</a>. Audio streams and station artwork load directly from the corresponding providers or their delivery networks. Their policies govern their handling of requests and logs.</p>
         <h2>Website and contact</h2>
         <p>Cloudflare Pages hosts this site. If you email support, we use your address and the information you send to respond. Contact <a href="mailto:lizhuo.huang@outlook.com">lizhuo.huang@outlook.com</a> for privacy questions or to request deletion of personal information you sent us.</p>
       </div>
