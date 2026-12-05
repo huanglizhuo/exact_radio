@@ -1,0 +1,34 @@
+locale "en-US"
+
+test "iOS describes its licensed catalog and hides unavailable filters" on ios
+  clock settle
+  expect text "now-title" == "London Tower Block Radio"
+  tap "open-settings"
+  expect tree missing "region-all"
+  expect tree missing "genre-all"
+  tap "settings-close"
+  expect state settingsOpen == false
+
+test "iOS blocks tuning outside the licensed territory" on ios
+  answer fetch "https://radio.clothpath.com/ios-radio/availability" with 200 {"allowed":false}
+  clock settle
+  tap "shuffle"
+  clock data
+  clock +120
+  expect state currentId == ""
+  expect state wantPlay == false
+  expect tree missing "player"
+  expect state toastText == "Live playback is available only on UK networks."
+
+test "iOS opens only a licensed edition after a UK eligibility check" on ios
+  answer fetch "https://radio.clothpath.com/ios-radio/availability" with 200 {"allowed":true}
+  clock settle
+  tap "shuffle"
+  clock data
+  clock +200
+  clock data
+  clock +100
+  expect state geoApproved == true
+  expect state curCountryCode == "GB"
+  expect state curArtwork == ""
+  expect tree has "player"

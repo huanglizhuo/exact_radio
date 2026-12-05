@@ -5,7 +5,7 @@
 // answer comes back.
 locale "zh-CN"
 
-test "the app opens on the radio tab in standby"
+test "the app opens on the radio tab in standby" on web, macos, android, linux, windows
   clock settle
   expect state nav.tab == "radio"
   expect state skyAnimation == "none"
@@ -19,7 +19,7 @@ test "the app opens on the radio tab in standby"
   expect tree missing "freq-label"
   expect tree missing "needle"
 
-test "settings contains the region and genre filters"
+test "settings contains the region and genre filters" on web, macos, android, linux, windows
   clock settle
   expect tree missing "open-filter"
   tap "open-settings"
@@ -31,7 +31,7 @@ test "settings contains the region and genre filters"
   tap "settings-close"
   expect state settingsOpen == false
 
-test "regions can be combined, removed individually and reset"
+test "regions can be combined, removed individually and reset" on web, macos, android, linux, windows
   clock settle
   tap "open-settings"
   tap "region-asia"
@@ -44,7 +44,7 @@ test "regions can be combined, removed individually and reset"
   expect state regions.length == 0
   expect state dialRev == 0
 
-test "shuffle uses the saved filters and holds them throughout the sweep"
+test "shuffle uses the saved filters and holds them throughout the sweep" on web, macos, android, linux, windows
   clock settle
   tap "open-settings"
   tap "region-asia"
@@ -156,7 +156,7 @@ test "a globe search tries the selected country five times before searching near
   expect state aimMode == true
   clock settle
 
-test "changing filters keeps the current station and playback"
+test "changing filters keeps the current station and playback" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"confirmed","name":"Tokyo Community Radio","url_resolved":"https://example.org/heard","countrycode":"JP","tags":"jazz"}]
   clock settle
   tap "shuffle"
@@ -223,7 +223,7 @@ test "the two destinations open the station book on favorites and retain the in-
   expect layout "book-header" height >= 63
   expect layout "book-header" height <= 66.5
 
-test "saving and removing a confirmed station only changes the heart"
+test "saving and removing a confirmed station only changes the heart" on web, macos, android, linux, windows
   answer source lastStation with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":true,"lat":0,"lon":0}]
   clock data
   clock +100
@@ -237,7 +237,7 @@ test "saving and removing a confirmed station only changes the heart"
   expect tree missing "toast-act"
   expect tree missing "toast"
 
-test "filters saved in settings survive dismissal and reload"
+test "filters saved in settings survive dismissal and reload" on web, macos, android, linux, windows
   clock settle
   tap "open-settings"
   tap "region-asia"
@@ -276,7 +276,7 @@ test "a short landscape window keeps the filter actions reachable" on web
   expect focused "open-settings"
 
 // Keep the full name available to each layout and to system media controls.
-test "a long CJK name retains all characters and drops the directory suffix"
+test "a long CJK name retains all characters and drops the directory suffix" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"cjk-width-1","name":"早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早早 || Jazz,Piano","url_resolved":"https://example.org/cjk","url":"https://example.org/cjk","hls":0,"countrycode":"JP","country":"Japan","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"jazz"}]
   clock settle
   tap "shuffle"
@@ -291,7 +291,7 @@ test "a long CJK name retains all characters and drops the directory suffix"
   tap "tab-library"
   clock data
 
-test "a selected station stays anonymous until audio starts"
+test "a selected station stays anonymous until audio starts" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"geo-fixture","name":"Tokyo Dial","url_resolved":"https://example.org/tokyo","countrycode":"JP","geo_lat":35.68,"geo_long":139.69}]
   clock settle
   tap "shuffle"
@@ -314,7 +314,7 @@ test "a selected station stays anonymous until audio starts"
   expect tree has "shuffle-globe"
   expect tree has "shuffle"
 
-test "a long ASCII name is preserved for the two-line title"
+test "a long ASCII name is preserved for the two-line title" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"ascii-width-1","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","url_resolved":"https://example.org/ascii","url":"https://example.org/ascii","hls":0,"countrycode":"US","country":"United States","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"rock"}]
   clock settle
   tap "shuffle"
@@ -330,7 +330,7 @@ test "a long ASCII name is preserved for the two-line title"
 
 // A sweep that cannot reach the directory must offer a retry, not hang on
 // 「调频中」 or claim the world ran out of stations.
-test "an unreachable directory offers a tap-to-retry toast"
+test "an unreachable directory offers a tap-to-retry toast" on web, macos, android, linux, windows
   fail fetch "https://de1.api.radio-browser.info"
   fail fetch "https://all.api.radio-browser.info"
   clock settle
@@ -355,7 +355,7 @@ test "an unreachable directory offers a tap-to-retry toast"
   clock settle
   expect state toastOn == false
 
-test "a successful filtered search without a match offers Change filters"
+test "a successful filtered search without a match offers Change filters" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 []
   clock settle
   tap "open-settings"
@@ -379,7 +379,7 @@ test "a successful filtered search without a match offers Change filters"
   tap "settings-close"
   clock settle
 
-test "an invalid directory response offers Retry"
+test "an invalid directory response offers Retry" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 {}
   answer fetch "https://all.api.radio-browser.info" with 503 {}
   clock settle
@@ -448,7 +448,7 @@ test "the space bar toggles without a focused button" on web
   clock settle
   expect state toastOn == false
 
-test "favorites and history have no mini player or transport bar"
+test "favorites and history have no mini player or transport bar" on web, macos, android, linux, windows
   answer fetch "https://de1.api.radio-browser.info" with 200 [{"stationuuid":"unconfirmed","name":"Quiet Station","url_resolved":"https://example.org/quiet","url":"https://example.org/quiet","hls":0,"countrycode":"JP","country":"Japan","codec":"MP3","bitrate":128,"votes":1,"clickcount":1,"tags":"jazz"}]
   clock settle
   tap "shuffle"
@@ -500,7 +500,7 @@ test "automatic replacement stops after two additional stations" on web
   clock data
   expect tree has "foot-empty"
 
-test "a confirmed station reveals zero coordinates and hides immediately on a new sweep"
+test "a confirmed station reveals zero coordinates and hides immediately on a new sweep" on web, macos, android, linux, windows
   answer source lastStation with [{"id":"confirmed","name":"Tokyo Community Radio","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":true,"lat":0,"lon":0}]
   clock data
   clock +100
@@ -516,7 +516,7 @@ test "a confirmed station reveals zero coordinates and hides immediately on a ne
   expect tree missing "station-coordinates"
   expect tree missing "station-country"
 
-test "a confirmed station without coordinates reserves two title lines"
+test "a confirmed station without coordinates reserves two title lines" on web, macos, android, linux, windows
   answer source lastStation with [{"id":"confirmed","name":"Independent Community Radio International Network","tagline":"日本","stream":"https://example.org/heard","fallback":"","favicon":"","country":"日本","countryEn":"Japan","countryCode":"JP","flag":"🇯🇵","tags":["jazz"],"hasCoordinates":false,"lat":0,"lon":0}]
   clock data
   clock +100
