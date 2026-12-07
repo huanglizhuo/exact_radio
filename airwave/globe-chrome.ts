@@ -2,7 +2,7 @@ import type { Ctx2D } from './app.contract.d.ts';
 
 const rad = Math.PI / 180;
 
-export type GlobeTheme = 'jewel' | 'soyuz' | 'field' | 'pure';
+export type GlobeTheme = 'jewel' | 'soyuz' | 'field' | 'pure' | 'matrix';
 
 export interface GlobeLayout {
   mode: GlobeTheme;
@@ -26,7 +26,7 @@ export interface GlobeLayout {
 export function computeGlobeLayout(width: number, height: number, theme?: string): GlobeLayout | null {
   const size = Math.min(width, height);
   if (size <= 24) return null;
-  const mode: GlobeTheme = theme === 'soyuz' || theme === 'field' || theme === 'pure' ? theme : 'jewel';
+  const mode: GlobeTheme = theme === 'soyuz' || theme === 'field' || theme === 'pure' || theme === 'matrix' ? theme : 'jewel';
   const boxS = size - 10;
   const boxX = (width - boxS) / 2;
   const boxY = (height - boxS) / 2;

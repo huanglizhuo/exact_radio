@@ -53,7 +53,7 @@ canvas.onpointerdown = e => {
   if (!dial?.visible || dial.locked || gesture || !e.isPrimary) return;
   canvas.setPointerCapture(e.pointerId);
   const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
-  const axis = dial.theme === 'pure' ? 'both'
+  const axis = dial.theme === 'pure' || dial.theme === 'matrix' ? 'both'
     : y <= .15 && x >= .14 && x <= .86 ? 'x'
     : x <= .15 && y >= .15 && y <= .90 ? 'y' : 'both';
   gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, distance: 0, axis };

@@ -135,10 +135,10 @@ fn filterSelected(group: string, key: string, regions: string[], genre: string):
   group == "genre" ? genre == key : key == "all" ? regions.length == 0 : regions.includes(key)
 
 fn themeName(k: string): string =
-  k == "soyuz" ? t("theme-soyuz-name") : k == "field" ? t("theme-field-name") : k == "pure" ? t("theme-pure-name") : t("theme-jewel-name")
+  k == "matrix" ? t("theme-matrix-name") : k == "soyuz" ? t("theme-soyuz-name") : k == "field" ? t("theme-field-name") : k == "pure" ? t("theme-pure-name") : t("theme-jewel-name")
 
 fn themeSub(k: string): string =
-  k == "soyuz" ? t("theme-soyuz-sub") : k == "field" ? t("theme-field-sub") : k == "pure" ? t("theme-pure-sub") : t("theme-jewel-sub")
+  k == "matrix" ? t("theme-matrix-sub") : k == "soyuz" ? t("theme-soyuz-sub") : k == "field" ? t("theme-field-sub") : k == "pure" ? t("theme-pure-sub") : t("theme-jewel-sub")
 
 style SheetTitle
   font-size="min(-exact-title2, 22px)" font-weight=700 line-height=1.2 color="ink"
@@ -212,7 +212,7 @@ component App
   state sheetFocusId = ""
   state regionKeys: string[] = ["all", "asia", "europe", "africa", "americas", "oceania"]
   state genreKeys: string[] = ["all", "pop", "jazz", "classical", "rock", "electronic", "news", "folk"]
-  state themeKeys: string[] = ["jewel", "soyuz", "field", "pure"]
+  state themeKeys: string[] = ["jewel", "soyuz", "field", "pure", "matrix"]
   state nowMs = 0
   state volume = 100
   state muted = false
@@ -949,11 +949,12 @@ component App
                               circle cx=15 cy=16 r=2.4 fill="glassControl" stroke="ink" stroke-width=1.8
 
                       view position="relative" display="flex" flex=1 min-height=0 width="100%"
-                        flex-direction=(wide ? "row" : "column") align-items=(wide ? "center" : "stretch") justify-content="center"
+                        flex-direction=(wide ? "row" : "column") align-items=(wide ? "center" : "stretch") justify-content=(wide ? "center" : "flex-start")
                         max-width=(wide ? 1160 : "100%") margin=(wide ? "0 auto" : "0") box-sizing="border-box"
                         padding=(wide ? "0 48px 84px" : "0") gap=(wide ? 48 : 0)
 
-                        column width="100%" flex=1 min-height=0 min-width=0 height=(wide ? "100%" : "auto") box-sizing="border-box" padding=(wide ? "0" : "10px 16px 14px") align-items="center" justify-content="center" position="relative" overflow="hidden"
+                        // Reserve the globe's share before laying out station text and controls.
+                        column width="100%" flex-grow=(wide ? 1 : 0) flex-shrink=(wide ? 1 : 0) flex-basis=(wide ? "0%" : "54%") min-height=0 min-width=0 height=(wide ? "100%" : "auto") box-sizing="border-box" padding=(wide ? "0" : "10px 16px 14px") align-items="center" justify-content="center" position="relative" overflow="hidden"
                           view position="relative" width="100%" height="100%" max-height=(wide ? "min(560px, 72vh)" : 390) max-width=(wide ? 560 : 390)
                             testId="shuffle-globe" aria-label=t("globe-aria")
                             if mobileGlobe
@@ -961,11 +962,11 @@ component App
                             else
                               canvas surface=shuffleGlobe(globeSearching, globeId, globeLat, globeLon, globeHasCoord, globeCc, (still or not radioVisible), (media.prefersColorScheme == "dark"), globeDragX, globeDragY, globeHeld, globeRelease, globeVx, globeVy, dialAiming, globeTheme) pointer-events="none" position="absolute" inset=0 width="100%" height="100%"
                               view position="absolute" inset=0 touch-action="none" pan=dragGlobe panrelease=releaseGlobe
-                              if globeTheme != "pure"
+                              if globeTheme != "pure" and globeTheme != "matrix"
                                 view position="absolute" top=0 left="14%" right="14%" height="15%" touch-action="none" pan=dragLon panrelease=releaseLon testId="lon-drum" aria-hidden=true
                                 view position="absolute" top="15%" bottom="10%" left=0 width="15%" touch-action="none" pan=dragLat panrelease=releaseLat testId="lat-drum" aria-hidden=true
 
-                        column flex-shrink=0 width=(wide ? "min(420px, 42vw)" : "100%") max-height=(wide ? "calc(100% - 24px)" : "calc(100% - min(144px, 45%))") min-height=0 background-color="paper"
+                        column flex-shrink=0 width=(wide ? "min(420px, 42vw)" : "100%") max-height=(wide ? "calc(100% - 24px)" : "46%") min-height=0 background-color="paper"
                           border-top-left-radius=(wide ? 28 : 0) border-top-right-radius=(wide ? 28 : 0)
                           border-bottom-left-radius=(wide ? 28 : 0) border-bottom-right-radius=(wide ? 28 : 0)
                           box-shadow=(not wide ? "none" : media.prefersColorScheme == "dark" ? "0 22px 54px rgba(2,12,24,.45)" : "0 18px 48px rgba(18,64,98,.12)")
@@ -1323,6 +1324,9 @@ component ThemeGlyph
           rect x=8.5 y=5 width=11 height=2.5 rx=1.25 fill=(active ? "brand" : "muted")
           rect x=5 y=9.5 width=2.5 height=10.5 rx=1.25 fill=(active ? "brand" : "muted")
           circle cx=15.4 cy=15.4 r=6.2 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.45
+        else if kind == "matrix"
+          circle cx=14 cy=14 r=11 fill="#072116"
+          path d="M8 10v3m0 2v3m4-11v5m0 2v5m4-11v3m0 2v7m4-10v5" stroke="#78e99b" stroke-width=1.6
         else if kind == "field"
           circle cx=14 cy=14 r=10.5 fill="none" stroke=(active ? "brand" : "muted") stroke-width=1.1 stroke-dasharray="3 2.5"
           circle cx=14 cy=14 r=7.2 fill="none" stroke=(active ? "brand" : "ink") stroke-width=1.5

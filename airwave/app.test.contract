@@ -257,6 +257,20 @@ test "filters saved in settings survive dismissal and reload" on web, macos, and
   expect state sweepRegions.0 == "asia"
   expect state sweepGenre == "jazz"
 
+test "the compact globe keeps its height during station search" on web
+  resize 375x667
+  clock settle
+  expect layout "shuffle-globe" height >= 257
+  expect layout "shuffle-globe" height <= 260
+  tap "shuffle"
+  expect state tuning == true
+  expect layout "shuffle-globe" height >= 257
+  expect layout "shuffle-globe" height <= 260
+  resize 393x852
+  clock settle
+  expect layout "shuffle-globe" height >= 357
+  expect layout "shuffle-globe" height <= 360
+
 test "a short landscape window keeps the filter actions reachable" on web
   resize 844x390
   clock settle

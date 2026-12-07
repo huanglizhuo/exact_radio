@@ -625,7 +625,7 @@ const sources: Sources = {
         regions: Array.isArray(p.regions) ? p.regions.filter((r) => typeof r === 'string') : [],
         genre: asString(p.genre),
         tuningStatic: typeof p.tuningStatic === 'boolean' ? p.tuningStatic : true,
-        globeTheme: theme === 'soyuz' || theme === 'field' || theme === 'pure' ? theme : 'jewel',
+        globeTheme: theme === 'soyuz' || theme === 'field' || theme === 'pure' || theme === 'matrix' ? theme : 'jewel',
       };
     } catch {
       return { regions: [], genre: '', tuningStatic: true, globeTheme: 'jewel' };

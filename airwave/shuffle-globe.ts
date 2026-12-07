@@ -2,6 +2,7 @@ import type { Ctx2D, Frame, SurfaceMap } from './app.contract.d.ts';
 import locations from './assets/globe-locations.json';
 import atlas from './assets/country-atlas.json';
 import terrain from './assets/globe-terrain.json';
+import { drawMatrixGlobe } from './matrix-globe';
 import { GlobeCamera } from './globe-camera';
 import { computeGlobeLayout, drawCoordPill, drawGlobeSurround } from './globe-chrome';
 import { flagEmoji, locateQuick, warmGeo } from './globe-geo';
@@ -244,120 +245,126 @@ export function drawShuffleGlobe(
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
 
-  // 3. Rich spherical ocean gradient + water-only specular sunlight glint.
-  const oceanGrad = ctx.createRadialGradient(cx - r * 0.34, cy - r * 0.36, r * 0.04, cx, cy, r * 1.18);
-  oceanGrad.addColorStop(0, palette.oceanHighlight);
-  oceanGrad.addColorStop(0.45, palette.oceanMid);
-  oceanGrad.addColorStop(0.82, palette.oceanDeep);
-  oceanGrad.addColorStop(1, palette.oceanLimb);
-  ctx.fillStyle = oceanGrad;
-  disc();
+  if (mode === 'matrix') {
+    drawMatrixGlobe(ctx, cx, cy, r, sl, cl, sp, cp, still ? 0 : frame.time);
+  } else {
+    // 3. Rich spherical ocean gradient + water-only specular sunlight glint.
+    const oceanGrad = ctx.createRadialGradient(cx - r * 0.34, cy - r * 0.36, r * 0.04, cx, cy, r * 1.18);
+    oceanGrad.addColorStop(0, palette.oceanHighlight);
+    oceanGrad.addColorStop(0.45, palette.oceanMid);
+    oceanGrad.addColorStop(0.82, palette.oceanDeep);
+    oceanGrad.addColorStop(1, palette.oceanLimb);
+    ctx.fillStyle = oceanGrad;
+    disc();
 
-  const specular = ctx.createRadialGradient(cx - r * 0.36, cy - r * 0.38, 0, cx - r * 0.36, cy - r * 0.38, r * 0.68);
-  specular.addColorStop(0, dark ? 'rgba(134,210,244,.22)' : 'rgba(202,242,255,.36)');
-  specular.addColorStop(0.45, dark ? 'rgba(98,178,222,.06)' : 'rgba(158,224,250,.11)');
-  specular.addColorStop(1, 'rgba(158,224,250,0)');
-  ctx.fillStyle = specular;
-  disc();
+    const specular = ctx.createRadialGradient(cx - r * 0.36, cy - r * 0.38, 0, cx - r * 0.36, cy - r * 0.38, r * 0.68);
+    specular.addColorStop(0, dark ? 'rgba(134,210,244,.22)' : 'rgba(202,242,255,.36)');
+    specular.addColorStop(0.45, dark ? 'rgba(98,178,222,.06)' : 'rgba(158,224,250,.11)');
+    specular.addColorStop(1, 'rgba(158,224,250,0)');
+    ctx.fillStyle = specular;
+    disc();
 
-  // 4. Restrained graticule lines.
-  stroke(grid, palette.grid, 0.5);
+    // 4. Restrained graticule lines.
+    stroke(grid, palette.grid, 0.5);
 
-  // 5. Land path: soft turquoise coastal shelf glow + land + softened biomes (single trace, bevel join).
-  ctx.beginPath();
-  for (const p of land) trace(p, true);
-  ctx.lineJoin = 'bevel';
-  ctx.strokeStyle = palette.shelfOuter; ctx.lineWidth = Math.max(4, r * 0.062); ctx.stroke();
-  ctx.strokeStyle = palette.shelfInner; ctx.lineWidth = Math.max(2, r * 0.026); ctx.stroke();
-  ctx.fillStyle = palette.land; ctx.fill();
-
-  ctx.save();
-  ctx.clip();
-  ctx.globalAlpha = palette.terrainAlpha;
-  for (const layer of surface) {
+    // 5. Land path: soft turquoise coastal shelf glow + land + softened biomes (single trace, bevel join).
     ctx.beginPath();
-    for (const p of layer.paths) trace(p, true);
-    ctx.fillStyle = dark ? layer.dark : layer.light; ctx.fill();
+    for (const p of land) trace(p, true);
+    ctx.lineJoin = 'bevel';
+    ctx.strokeStyle = palette.shelfOuter; ctx.lineWidth = Math.max(4, r * 0.062); ctx.stroke();
+    ctx.strokeStyle = palette.shelfInner; ctx.lineWidth = Math.max(2, r * 0.026); ctx.stroke();
+    ctx.fillStyle = palette.land; ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = palette.terrainAlpha;
+    for (const layer of surface) {
+      ctx.beginPath();
+      for (const p of layer.paths) trace(p, true);
+      ctx.fillStyle = dark ? layer.dark : layer.light; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
-  ctx.globalAlpha = 1;
-  ctx.restore();
 
   // 6. Selected country fill + live aim preview highlight + subtle borders.
   if (shape) {
     ctx.beginPath();
     for (const p of selectedFill) trace(p, true, true);
-    ctx.fillStyle = palette.active; ctx.fill();
+    ctx.fillStyle = mode === 'matrix' ? 'rgba(120,255,177,.10)' : palette.active; ctx.fill();
   }
   if (previewShape) {
     ctx.beginPath();
     for (const p of hoverFill) trace(p, true);
-    ctx.fillStyle = dark ? 'rgba(255,180,126,.16)' : 'rgba(255,148,86,.15)'; ctx.fill();
+    ctx.fillStyle = mode === 'matrix' ? 'rgba(120,255,177,.10)' : dark ? 'rgba(255,180,126,.16)' : 'rgba(255,148,86,.15)'; ctx.fill();
   }
-  stroke(borders, palette.border, 0.55);
+  if (mode !== 'matrix') stroke(borders, palette.border, 0.55);
   if (shape) {
     ctx.beginPath();
     for (const i of shape.outline) trace(arcs[i], false);
-    ctx.strokeStyle = palette.edgeGlow; ctx.lineWidth = 2.6; ctx.stroke();
-    ctx.strokeStyle = palette.edge; ctx.lineWidth = 1.15; ctx.stroke();
+    ctx.strokeStyle = mode === 'matrix' ? 'rgba(85,212,134,.20)' : palette.edgeGlow; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.strokeStyle = mode === 'matrix' ? '#8febb0' : palette.edge; ctx.lineWidth = 1.15; ctx.stroke();
   }
   if (previewShape) {
     ctx.beginPath();
     for (const i of previewShape.outline) trace(arcs[i], false);
-    ctx.strokeStyle = dark ? 'rgba(255,214,174,.55)' : 'rgba(255,244,230,.75)'; ctx.lineWidth = 1.25; ctx.stroke();
+    ctx.strokeStyle = mode === 'matrix' ? '#8febb0' : dark ? 'rgba(255,214,174,.55)' : 'rgba(255,244,230,.75)'; ctx.lineWidth = 1.25; ctx.stroke();
   }
 
-  // 7. Subtle high-altitude drifting cloud wisps with spherical foreshortening.
-  const cloudDrift = still ? 0 : (frame.time / 1000) * 1.15;
-  const cloudAltitude = r * 1.008;
-  for (const [clon, clat, rxRatio, ryRatio, tilt, baseAlpha] of cloudWisps) {
-    project(sphere(clon + cloudDrift, clat));
-    if (depth <= 0.06) continue;
-    const sx = cx + x * cloudAltitude;
-    const sy = cy + y * cloudAltitude;
-    const limbFade = Math.min(1, (depth - 0.06) / 0.42);
-    const alpha = baseAlpha * palette.cloudScale * limbFade;
-    const radAngle = Math.atan2(y, x);
-    const rx = rxRatio * r;
-    const ry = ryRatio * r;
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(radAngle);
-    ctx.scale(Math.max(0.28, depth), 1);
-    ctx.rotate(tilt - radAngle);
-    ctx.scale(1, ry / rx);
-    const puff = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
-    puff.addColorStop(0, `rgba(${palette.cloudRgb},${alpha.toFixed(3)})`);
-    puff.addColorStop(0.55, `rgba(${palette.cloudRgb},${(alpha * 0.42).toFixed(3)})`);
-    puff.addColorStop(1, `rgba(${palette.cloudRgb},0)`);
-    ctx.fillStyle = puff;
-    ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+  if (mode !== 'matrix') {
+    // 7. Subtle high-altitude drifting cloud wisps with spherical foreshortening.
+    const cloudDrift = still ? 0 : (frame.time / 1000) * 1.15;
+    const cloudAltitude = r * 1.008;
+    for (const [clon, clat, rxRatio, ryRatio, tilt, baseAlpha] of cloudWisps) {
+      project(sphere(clon + cloudDrift, clat));
+      if (depth <= 0.06) continue;
+      const sx = cx + x * cloudAltitude;
+      const sy = cy + y * cloudAltitude;
+      const limbFade = Math.min(1, (depth - 0.06) / 0.42);
+      const alpha = baseAlpha * palette.cloudScale * limbFade;
+      const radAngle = Math.atan2(y, x);
+      const rx = rxRatio * r;
+      const ry = ryRatio * r;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(radAngle);
+      ctx.scale(Math.max(0.28, depth), 1);
+      ctx.rotate(tilt - radAngle);
+      ctx.scale(1, ry / rx);
+      const puff = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+      puff.addColorStop(0, `rgba(${palette.cloudRgb},${alpha.toFixed(3)})`);
+      puff.addColorStop(0.55, `rgba(${palette.cloudRgb},${(alpha * 0.42).toFixed(3)})`);
+      puff.addColorStop(1, `rgba(${palette.cloudRgb},0)`);
+      ctx.fillStyle = puff;
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 8. Sculptural 3D spherical lighting + subtle domed glass reflection.
+    const fresnel = ctx.createRadialGradient(cx + r * 0.05, cy + r * 0.05, r * 0.70, cx, cy, r);
+    fresnel.addColorStop(0, 'rgba(140,218,252,0)');
+    fresnel.addColorStop(0.55, dark ? 'rgba(84,174,228,.14)' : 'rgba(132,212,248,.16)');
+    fresnel.addColorStop(0.86, dark ? 'rgba(116,204,248,.34)' : 'rgba(182,234,255,.42)');
+    fresnel.addColorStop(1, dark ? 'rgba(156,226,255,.48)' : 'rgba(232,250,255,.62)');
+    ctx.fillStyle = fresnel;
+    disc();
+
+    const shade = ctx.createRadialGradient(cx - r * 0.40, cy - r * 0.42, 0, cx - r * 0.40, cy - r * 0.42, r * 1.54);
+    shade.addColorStop(0, dark ? 'rgba(148,212,244,.18)' : 'rgba(255,252,240,.22)');
+    shade.addColorStop(0.42, 'rgba(36,83,114,0)');
+    shade.addColorStop(0.78, dark ? 'rgba(6,24,44,.34)' : 'rgba(12,48,84,.24)');
+    shade.addColorStop(1, dark ? 'rgba(3,14,28,.60)' : 'rgba(7,30,58,.50)');
+    ctx.fillStyle = shade;
+    disc();
+
+    // Subtle upper-left domed glass specular highlight.
+    const domeSheen = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.44, r * 0.02, cx - r * 0.34, cy - r * 0.40, r * 0.56);
+    domeSheen.addColorStop(0, dark ? 'rgba(230,245,255,.22)' : 'rgba(255,255,255,.32)');
+    domeSheen.addColorStop(0.48, dark ? 'rgba(210,236,255,.05)' : 'rgba(255,255,255,.08)');
+    domeSheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = domeSheen;
+    disc();
   }
-
-  // 8. Sculptural 3D spherical lighting + subtle domed glass reflection.
-  const fresnel = ctx.createRadialGradient(cx + r * 0.05, cy + r * 0.05, r * 0.70, cx, cy, r);
-  fresnel.addColorStop(0, 'rgba(140,218,252,0)');
-  fresnel.addColorStop(0.55, dark ? 'rgba(84,174,228,.14)' : 'rgba(132,212,248,.16)');
-  fresnel.addColorStop(0.86, dark ? 'rgba(116,204,248,.34)' : 'rgba(182,234,255,.42)');
-  fresnel.addColorStop(1, dark ? 'rgba(156,226,255,.48)' : 'rgba(232,250,255,.62)');
-  ctx.fillStyle = fresnel;
-  disc();
-
-  const shade = ctx.createRadialGradient(cx - r * 0.40, cy - r * 0.42, 0, cx - r * 0.40, cy - r * 0.42, r * 1.54);
-  shade.addColorStop(0, dark ? 'rgba(148,212,244,.18)' : 'rgba(255,252,240,.22)');
-  shade.addColorStop(0.42, 'rgba(36,83,114,0)');
-  shade.addColorStop(0.78, dark ? 'rgba(6,24,44,.34)' : 'rgba(12,48,84,.24)');
-  shade.addColorStop(1, dark ? 'rgba(3,14,28,.60)' : 'rgba(7,30,58,.50)');
-  ctx.fillStyle = shade;
-  disc();
-
-  // Subtle upper-left domed glass specular highlight.
-  const domeSheen = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.44, r * 0.02, cx - r * 0.34, cy - r * 0.40, r * 0.56);
-  domeSheen.addColorStop(0, dark ? 'rgba(230,245,255,.22)' : 'rgba(255,255,255,.32)');
-  domeSheen.addColorStop(0.48, dark ? 'rgba(210,236,255,.05)' : 'rgba(255,255,255,.08)');
-  domeSheen.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = domeSheen;
-  disc();
 
   // Calm emerald-green radio signal reticle ring while dragging / locking (non-sniper).
   const activeLock = aiming && !cameraMoving && !held;
@@ -410,7 +417,7 @@ export function drawShuffleGlobe(
 
   // 8b. Transient coordinate pill for Pure (above globe) & Field (below globe) while dragging/aiming.
   if (navigating && width > 96) {
-    if (mode === 'pure') {
+    if (mode === 'pure' || mode === 'matrix') {
       drawCoordPill(ctx, cx, Math.max(4, cy - r - 25), camera.latitude, camera.longitude, dark);
     } else if (mode === 'field') {
       drawCoordPill(ctx, cx, Math.min(height - 24, cy + r + 8), camera.latitude, camera.longitude, dark);

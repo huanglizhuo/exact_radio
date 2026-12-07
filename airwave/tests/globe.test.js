@@ -4,7 +4,7 @@ import { GlobeCamera } from '../globe-camera.ts';
 import { flagEmoji, locateAt } from '../globe-geo.ts';
 
 function render(cc, location, { searching = false, aiming = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount', theme = 'jewel' } = {}) {
-  const labels = [], circles = [], fills = new Map(), strokes = [];
+  const glyphs = [], labels = [], circles = [], fills = new Map(), strokes = [];
   let path = [];
   const ctx = {
     save() {}, clip() {}, restore() {}, clearRect() {}, fillRect() {}, beginPath() { path = []; }, closePath() {},
@@ -14,14 +14,17 @@ function render(cc, location, { searching = false, aiming = false, stationId = '
     fill() { fills.set(this.fillStyle, path); },
     arc(x, y, radius) { circles.push([x, y, radius]); }, roundRect() {},
     measureText: s => ({ width: s.length * 7 }),
-    fillText: s => { if (!/^(LON|LAT|180|0°|\d+[EWNS]?|\d+\.\d°[NS]\s*·\s*\d+\.\d°[EW])$/.test(s)) labels.push(s); },
+    fillText(s, x, y) {
+      if (theme === 'matrix' && s.length === 1) { glyphs.push([s, x, y, this.fillStyle]); return; }
+      if (!/^(LON|LAT|180|0°|\d+[EWNS]?|\d+\.\d°[NS]\s*·\s*\d+\.\d°[EW])$/.test(s)) labels.push(s);
+    },
     createRadialGradient: () => ({ addColorStop() {} }),
     createLinearGradient: () => ({ addColorStop() {} }),
   };
   const [lat, lon] = location ?? [0, 0];
   const moving = draw('shuffleGlobe', [searching, stationId, lat, lon, !!location, cc, still, dark, 0, 0, false, 0, 0, 0, aiming, theme], ctx,
     { width: 200, height: 200, time, cause });
-  return { moving, labels, circles, fills, strokes, land: fills.get(dark ? '#5c785c' : '#8eb173') };
+  return { moving, glyphs, labels, circles, fills, strokes, land: fills.get(dark ? '#5c785c' : '#8eb173') };
 }
 
 for (const [cc, capital, local] of [
@@ -392,14 +395,14 @@ test('an ocean landing can use a nearby coastal country', async () => {
   });
 });
 
-test('all four globe themes render cleanly in light and dark mode with expected geometry', () => {
-  for (const theme of ['jewel', 'soyuz', 'field', 'pure']) {
+test('all five globe themes render cleanly in light and dark mode with expected geometry', () => {
+  for (const theme of ['jewel', 'soyuz', 'field', 'pure', 'matrix']) {
     for (const dark of [false, true]) {
       const view = render('FR', [48.86, 2.35], { theme, dark });
       expect(view.labels).toEqual([`${flagEmoji('FR')} FR`]);
       expect(view.strokes.includes('#fff8ee')).toBe(true);
       const pin = view.circles.find(([, , r]) => r === 4 || r === 6);
-      if (theme === 'field' || theme === 'pure') {
+      if (theme === 'field' || theme === 'pure' || theme === 'matrix') {
         expect(pin[0]).toBeCloseTo(100, 1);
         expect(pin[1]).toBeCloseTo(100, 1);
       }
@@ -408,6 +411,15 @@ test('all four globe themes render cleanly in light and dark mode with expected 
   // Navigating reticle uses calm signal green instead of red.
   const dragging = render('FR', [48.86, 2.35], { searching: true, dark: false });
   expect(dragging.strokes.some(s => String(s).includes('34,197,94'))).toBe(true);
+});
+
+test('Matrix projects printable land and ocean glyphs and freezes their highlights with reduced motion', () => {
+  const options = { theme: 'matrix' };
+  const view = render('FR', [48.86, 2.35], options);
+  expect(view.glyphs.some(([s]) => s === '0')).toBe(true);
+  expect(view.glyphs.some(([s]) => s === '.')).toBe(true);
+  expect(view.glyphs).toEqual(render('FR', [48.86, 2.35], { ...options, time: 800 }).glyphs);
+  expect(view.glyphs).not.toEqual(render('JP', [35.68, 139.76], options).glyphs);
 });
 
 test('markBroken persists tiered TTL blocklist, ignores not-allowed, skips broken stations, and pushRecent exonerates', async () => {
