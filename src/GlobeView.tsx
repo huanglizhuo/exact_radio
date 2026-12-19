@@ -69,7 +69,11 @@ export function GlobeView({
   frameRef.current = frame;
 
   const pushFrame = (msg: string) => {
-    const js = `window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(msg)} })); true;`;
+    const bgOverride =
+      bgColor === 'transparent'
+        ? `document.documentElement.style.backgroundColor='transparent';document.body.style.backgroundColor='transparent';`
+        : '';
+    const js = `window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(msg)} }));${bgOverride}true;`;
     webViewRef.current?.injectJavaScript(js);
   };
 

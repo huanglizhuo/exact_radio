@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlobeView } from './GlobeView';
 import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
+import { MatrixRainBg } from './MatrixRainBg';
 import { estimateLocalTime, stationLongitude } from './radio';
 import { useRadio } from './store';
 
@@ -99,14 +100,20 @@ export function RadioScreen() {
     return lon === null ? '' : estimateLocalTime(lon);
   })();
 
+  const isMatrix = theme.id === 'matrix';
   const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
   const shuffleFg = theme.brandInk;
-  const playFg = theme.playOutline ? theme.ink : theme.paper;
-  const playBg = theme.playOutline
-    ? 'transparent'
-    : r.scanning
-    ? theme.chipBg
-    : theme.ink;
+  const playFg = theme.playBorderless
+    ? theme.brandDeep
+    : theme.playOutline
+    ? theme.ink
+    : theme.paper;
+  const playBg =
+    theme.playBorderless || theme.playOutline
+      ? 'transparent'
+      : r.scanning
+      ? theme.chipBg
+      : theme.ink;
 
   const handleShare = async () => {
     if (!current) return;
@@ -166,6 +173,8 @@ export function RadioScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
+      {isMatrix ? <MatrixRainBg visible={r.radioVisible} still={r.reducedMotion} /> : null}
+
       {/* Ultra-minimal Top Bar (Station Book left, Timer + Settings right) */}
       <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
         <Pressable
@@ -230,7 +239,7 @@ export function RadioScreen() {
               cc={current?.countryCode ?? ''}
               still={r.reducedMotion || !r.radioVisible}
               dark={theme.dark}
-              bgColor={theme.paper}
+              bgColor={isMatrix ? 'transparent' : theme.paper}
               aiming={r.globeAiming || r.aimMode}
               theme={r.globeTheme}
               visible={r.radioVisible}
@@ -273,7 +282,11 @@ export function RadioScreen() {
             {/* 2. Station Name */}
             <Text
               numberOfLines={2}
-              style={[styles.stationTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}
+              style={[
+                styles.stationTitle,
+                { color: theme.ink, fontFamily: theme.fontTitle },
+                isMatrix && styles.matrixTitleGlow,
+              ]}
             >
               {titleText}
             </Text>
@@ -417,24 +430,48 @@ export function RadioScreen() {
                   {
                     backgroundColor: playBg,
                     borderRadius: theme.radiusPlay,
-                    borderWidth: theme.playOutline ? 1.5 : theme.borderWidth,
-                    borderColor: theme.playOutline ? theme.ink : theme.borderColor,
-                    opacity: r.scanning ? 0.55 : 1,
-                    transform: [{ scale: pressed ? 0.95 : 1 }],
+                    borderWidth: theme.playBorderless
+                      ? 0
+                      : theme.playOutline
+                      ? 1.5
+                      : theme.borderWidth,
+                    borderColor: theme.playBorderless
+                      ? 'transparent'
+                      : theme.playOutline
+                      ? theme.ink
+                      : theme.borderColor,
+                    opacity: r.scanning ? 0.5 : 1,
+                    transform: [{ scale: pressed ? 0.92 : 1 }],
                   },
                 ]}
               >
                 {r.wantPlay && !r.scanning ? (
                   <View style={styles.pauseBars}>
-                    <View style={[styles.pauseBar, { backgroundColor: playFg }]} />
-                    <View style={[styles.pauseBar, { backgroundColor: playFg }]} />
+                    <View
+                      style={[
+                        styles.pauseBar,
+                        { backgroundColor: playFg },
+                        theme.playBorderless && styles.matrixPauseBar,
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.pauseBar,
+                        { backgroundColor: playFg },
+                        theme.playBorderless && styles.matrixPauseBar,
+                      ]}
+                    />
                   </View>
                 ) : (
                   <View
                     style={[
                       styles.playTriangle,
+                      theme.playBorderless && styles.matrixPlayTriangle,
                       {
-                        borderLeftColor: r.scanning && !theme.playOutline ? theme.ink : playFg,
+                        borderLeftColor:
+                          r.scanning && !theme.playOutline && !theme.playBorderless
+                            ? theme.ink
+                            : playFg,
                         opacity: r.scanning ? 0.45 : 1,
                       },
                     ]}
@@ -451,11 +488,12 @@ export function RadioScreen() {
                   {
                     backgroundColor: theme.brand,
                     borderRadius: theme.radiusButton,
-                    borderWidth: theme.borderWidth,
-                    borderColor: theme.borderWidth > 0 ? theme.brandDeep : 'transparent',
+                    borderWidth: isMatrix ? 0 : theme.borderWidth,
+                    borderColor: isMatrix ? 'transparent' : theme.borderWidth > 0 ? theme.brandDeep : 'transparent',
                     opacity: r.shuffleLocked ? 0.65 : 1,
                     transform: [{ scale: pressed ? 0.96 : 1 }],
                   },
+                  isMatrix && styles.matrixShuffleGlow,
                 ]}
               >
                 <ShuffleIcon color={shuffleFg} size={19} />
@@ -775,5 +813,27 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     minWidth: 36,
     textAlign: 'right',
+  },
+  matrixTitleGlow: {
+    textShadowColor: 'rgba(53, 245, 116, 0.35)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 10,
+  },
+  matrixShuffleGlow: {
+    shadowColor: '#1DF266',
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
+  matrixPlayTriangle: {
+    borderTopWidth: 11,
+    borderBottomWidth: 11,
+    borderLeftWidth: 18,
+  },
+  matrixPauseBar: {
+    width: 5.5,
+    height: 20,
+    borderRadius: 1.5,
   },
 });

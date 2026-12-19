@@ -133,9 +133,11 @@ test('getTheme returns distinct palettes for all 4 themes and keeps matrix alway
   expect(fieldLight.paper).not.toBe(soyuzLight.paper);
 
   expect(matrixLight.dark).toBe(true);
-  expect(matrixLight.paper).toBe('#040B07');
-  expect(matrixLight.playOutline).toBe(true);
-  expect(matrixLight.radiusPlay).toBe(3);
+  expect(matrixLight.paper).toBe('#020805');
+  expect(matrixLight.ink).toBe('#5BFF8C');
+  expect(matrixLight.brand).toBe('#1DF266');
+  expect(matrixLight.playBorderless).toBe(true);
+  expect(matrixLight.radiusButton).toBe(12);
   expect(matrixLight).toEqual(matrixDark);
 
   // Legacy 'pure' gracefully falls back to jewel.
