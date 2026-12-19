@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlobeView } from './GlobeView';
-import { AlertIcon, FavoriteHeart, MoonIcon, SettingsIcon, ShareIcon, ShuffleIcon, VolumeIcon } from './Icons';
+import { AlertIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { estimateLocalTime, stationLongitude } from './radio';
 import { useRadio } from './store';
 import { useTheme } from './theme';
@@ -106,15 +106,7 @@ export function RadioScreen() {
   })();
 
   const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
-
-  const pillLabel = (() => {
-    if (r.filterSummary) {
-      return r.curatedMode && !r.mood ? `${r.filterSummary} · ${r.isZh ? '精选' : 'Curated'}` : r.filterSummary;
-    }
-    return r.curatedMode
-      ? `${t('filter-world')} · ${r.isZh ? '精选' : 'Curated'}`
-      : t('filter-world');
-  })();
+  const shuffleFg = theme.dark ? theme.brandInk : '#FFFFFF';
 
   const handleShare = async () => {
     if (!current) return;
@@ -174,27 +166,8 @@ export function RadioScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
-      {/* Compact Top Bar */}
+      {/* Ultra-minimal Top Bar (right-aligned actions only) */}
       <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
-        <Pressable
-          onPress={r.openSettings}
-          accessibilityRole="button"
-          accessibilityLabel={pillLabel}
-          style={({ pressed }) => [
-            styles.filterPill,
-            {
-              backgroundColor: theme.glassControl,
-              borderColor: theme.chipBorder,
-              transform: [{ scale: pressed ? 0.97 : 1 }],
-            },
-          ]}
-        >
-          <Text numberOfLines={1} style={[styles.filterPillText, { color: theme.ink }]}>
-            {pillLabel}
-          </Text>
-          <Text style={[styles.filterCaret, { color: theme.muted }]}>▾</Text>
-        </Pressable>
-
         <View style={styles.headerActions}>
           <Pressable
             onPress={() => setSleepMenuOpen(true)}
@@ -206,7 +179,7 @@ export function RadioScreen() {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <MoonIcon color={sleepActive ? theme.brandDeep : theme.ink} size={20} />
+            <TimerIcon color={sleepActive ? theme.brandDeep : theme.ink} size={20} />
             {sleepActive ? (
               <Text style={[styles.sleepText, { color: theme.brandDeep }]}>
                 {formatCountdown(r.sleepRemainingMs)}
@@ -237,7 +210,7 @@ export function RadioScreen() {
               hasCoordinates={current?.hasCoordinates ?? false}
               cc={current?.countryCode ?? ''}
               still={r.reducedMotion || !r.radioVisible}
-              dark={false}
+              dark={theme.dark}
               aiming={r.globeAiming || r.aimMode}
               theme={r.globeTheme}
               visible={r.radioVisible}
@@ -379,8 +352,8 @@ export function RadioScreen() {
                   },
                 ]}
               >
-                <ShuffleIcon color="#FFFFFF" size={19} />
-                <Text style={styles.shufflePillText}>
+                <ShuffleIcon color={shuffleFg} size={19} />
+                <Text style={[styles.shufflePillText, { color: shuffleFg }]}>
                   {r.shuffleLocked ? t('shuffle-busy') : t('shuffle')}
                 </Text>
               </Pressable>
@@ -491,7 +464,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: 12,
     height: 48,
     width: '100%',
@@ -503,23 +476,6 @@ const styles = StyleSheet.create({
   },
   headerNarrow: {
     paddingHorizontal: 20,
-  },
-  filterPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-    maxWidth: '68%',
-  },
-  filterPillText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  filterCaret: {
-    fontSize: 11,
   },
   headerActions: {
     flexDirection: 'row',
@@ -730,7 +686,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   shufflePillText: {
-    color: '#FFFFFF',
     fontSize: 15.5,
     fontWeight: '700',
     letterSpacing: 0.2,

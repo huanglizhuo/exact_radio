@@ -17,7 +17,7 @@ function Shell() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper }]}>
-      <StatusBar style="dark" />
+      <StatusBar style={theme.dark ? 'light' : 'dark'} />
 
       {/* Panels kept mounted so the globe canvas & audio state stay alive */}
       <View style={[styles.panel, r.tab !== 'radio' && styles.hidden]}>

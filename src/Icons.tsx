@@ -79,17 +79,13 @@ export function RadioTabIcon({ color, size = 22 }: { color: string; size?: numbe
   );
 }
 
-export function MoonIcon({ color, size = 18 }: { color: string; size?: number }) {
+export function TimerIcon({ color, size = 20 }: { color: string; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.8 8.8 0 1 0 11 11z"
-        fill="none"
-        stroke={color}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <Path d="M9.5 2.5h5M12 2.5v2.7" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Circle cx={12} cy={13} r={7.8} fill="none" stroke={color} strokeWidth={1.8} />
+      <Path d="M12 8.7v4.5l3 2" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M17.8 6.4l1.4-1.4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
     </Svg>
   );
 }
