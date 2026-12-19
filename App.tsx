@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { requireOptionalNativeModule } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import { LibraryScreen } from './src/LibraryScreen';
 import { RadioScreen } from './src/RadioScreen';
@@ -71,7 +72,15 @@ function Shell() {
   );
 }
 
+const DevMenuPreferences = requireOptionalNativeModule<{
+  setPreferencesAsync?: (prefs: { showFloatingActionButton?: boolean }) => Promise<void>;
+}>('DevMenuPreferences');
+
 export default function App() {
+  useEffect(() => {
+    DevMenuPreferences?.setPreferencesAsync?.({ showFloatingActionButton: false }).catch(() => undefined);
+  }, []);
+
   return (
     <SafeAreaProvider>
       <RadioProvider>
