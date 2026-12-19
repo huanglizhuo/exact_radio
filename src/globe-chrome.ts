@@ -470,34 +470,35 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
   const { longitude, latitude, dark, accent, navigating, stationId } = state;
 
   if (mode === 'soyuz') {
-    ctx.beginPath(); ctx.roundRect(boxX, boxY + 4.5, boxS, boxS, cornerR);
-    ctx.fillStyle = dark ? 'rgba(0,6,14,.50)' : 'rgba(18,40,48,.22)'; ctx.fill();
+    // Drop shadow beneath the Soviet olive-gray housing
+    ctx.beginPath(); ctx.roundRect(boxX, boxY + 5, boxS, boxS, cornerR);
+    ctx.fillStyle = dark ? 'rgba(0,6,10,.54)' : 'rgba(24,34,28,.20)'; ctx.fill();
 
+    // Outer recessed bevel rim
     const bodyGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxS, boxY + boxS);
     if (dark) {
-      bodyGrad.addColorStop(0, '#495a66');
-      bodyGrad.addColorStop(0.5, '#25313b');
-      bodyGrad.addColorStop(1, '#121a21');
+      bodyGrad.addColorStop(0, '#3a453e');
+      bodyGrad.addColorStop(0.5, '#222a25');
+      bodyGrad.addColorStop(1, '#121714');
     } else {
-      bodyGrad.addColorStop(0, '#ccd4d0');
-      bodyGrad.addColorStop(0.5, '#96a39e');
-      bodyGrad.addColorStop(1, '#6c7a76');
+      bodyGrad.addColorStop(0, '#bfc7bf');
+      bodyGrad.addColorStop(0.5, '#9ca69c');
+      bodyGrad.addColorStop(1, '#798479');
     }
     ctx.beginPath(); ctx.roundRect(boxX, boxY, boxS, boxS, cornerR);
     ctx.fillStyle = bodyGrad; ctx.fill();
 
-    const faceInset = 2.2;
+    // Main olive-gray instrument faceplate (#9CA69C in light mode)
+    const faceInset = 2.4;
     const shellGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxS, boxY + boxS);
     if (dark) {
-      shellGrad.addColorStop(0, '#36444f');
-      shellGrad.addColorStop(0.32, '#25313a');
-      shellGrad.addColorStop(0.76, '#1a232b');
-      shellGrad.addColorStop(1, '#222d36');
+      shellGrad.addColorStop(0, '#2e3832');
+      shellGrad.addColorStop(0.45, '#232c27');
+      shellGrad.addColorStop(1, '#1a211d');
     } else {
-      shellGrad.addColorStop(0, '#b5bfba');
-      shellGrad.addColorStop(0.32, '#a2aea9');
-      shellGrad.addColorStop(0.76, '#8d9a95');
-      shellGrad.addColorStop(1, '#99a6a1');
+      shellGrad.addColorStop(0, '#aeb7ae');
+      shellGrad.addColorStop(0.4, '#9ca69c');
+      shellGrad.addColorStop(1, '#8c968c');
     }
     ctx.beginPath();
     ctx.roundRect(boxX + faceInset, boxY + faceInset, boxS - faceInset * 2, boxS - faceInset * 2, cornerR - 1.8);
@@ -505,79 +506,121 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
 
     const faceSheen = ctx.createRadialGradient(
       boxX + boxS * 0.22, boxY + boxS * 0.16, 4,
-      boxX + boxS * 0.35, boxY + boxS * 0.30, boxS * 0.75,
+      boxX + boxS * 0.35, boxY + boxS * 0.30, boxS * 0.78,
     );
-    faceSheen.addColorStop(0, dark ? 'rgba(186,216,238,.09)' : 'rgba(244,250,248,.22)');
+    faceSheen.addColorStop(0, dark ? 'rgba(200,220,206,.07)' : 'rgba(248,252,246,.24)');
     faceSheen.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = faceSheen; ctx.fill();
 
     const rimGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxS, boxY + boxS);
-    rimGrad.addColorStop(0, dark ? 'rgba(202,226,244,.28)' : 'rgba(242,248,246,.58)');
-    rimGrad.addColorStop(0.5, dark ? 'rgba(120,148,170,.08)' : 'rgba(116,134,130,.16)');
-    rimGrad.addColorStop(1, dark ? 'rgba(4,10,16,.58)' : 'rgba(24,40,42,.30)');
+    rimGrad.addColorStop(0, dark ? 'rgba(200,220,206,.24)' : 'rgba(246,250,244,.62)');
+    rimGrad.addColorStop(0.5, dark ? 'rgba(120,140,126,.08)' : 'rgba(120,132,120,.18)');
+    rimGrad.addColorStop(1, dark ? 'rgba(4,8,6,.56)' : 'rgba(31,36,33,.32)');
     ctx.beginPath();
     ctx.roundRect(boxX + faceInset + 0.5, boxY + faceInset + 0.5, boxS - faceInset * 2 - 1, boxS - faceInset * 2 - 1, cornerR - 2.2);
     ctx.strokeStyle = rimGrad; ctx.lineWidth = 1.0; ctx.stroke();
 
+    // 4 slotted panel corner screws (matching spec panel 02)
+    const cOff = Math.max(10, boxS * 0.044);
+    const cScrewR = Math.max(2.6, boxS * 0.012);
+    drawScrew(ctx, boxX + cOff, boxY + cOff, cScrewR, 0.52, dark);
+    drawScrew(ctx, boxX + boxS - cOff, boxY + cOff, cScrewR, -0.44, dark);
+    drawScrew(ctx, boxX + cOff, boxY + boxS - cOff, cScrewR, -0.68, dark);
+    drawScrew(ctx, boxX + boxS - cOff, boxY + boxS - cOff, cScrewR, 0.38, dark);
+
+    // Top-left matte amber-orange STATUS badge (#E6994A, R=4)
     const indX = latX;
-    const indY = lonY + lonH * 0.12;
-    const indW = Math.min(latW * 1.38, lonX - latX - 24);
-    const indH = lonH * 0.76;
-    if (indW >= 14) {
-      ctx.beginPath(); ctx.roundRect(indX - 1.2, indY - 1.2, indW + 2.4, indH + 2.4, 4.2);
-      ctx.fillStyle = dark ? 'rgba(2,6,12,.72)' : 'rgba(18,32,34,.42)'; ctx.fill();
-      ctx.beginPath(); ctx.roundRect(indX - 0.4, indY + 0.7, indW + 0.8, indH + 0.8, 3.6);
-      ctx.strokeStyle = dark ? 'rgba(180,210,232,.18)' : 'rgba(242,248,246,.52)';
-      ctx.lineWidth = 0.8; ctx.stroke();
+    const indY = lonY - 1;
+    const indW = Math.max(28, Math.min(boxS * 0.16, lonX - latX - 24));
+    const indH = Math.max(18, lonH * 0.96);
+    if (indW >= 20) {
+      ctx.beginPath(); ctx.roundRect(indX - 1.2, indY - 1.2, indW + 2.4, indH + 2.4, 5);
+      ctx.fillStyle = dark ? 'rgba(4,8,6,.72)' : 'rgba(31,36,33,.36)'; ctx.fill();
 
       const indGrad = ctx.createLinearGradient(indX, indY, indX, indY + indH);
       if (navigating) {
-        indGrad.addColorStop(0, '#f3bf62');
-        indGrad.addColorStop(0.55, '#d98c36');
-        indGrad.addColorStop(1, '#9e5d1e');
-      } else if (stationId) {
-        indGrad.addColorStop(0, dark ? '#b88548' : '#c69354');
-        indGrad.addColorStop(0.6, dark ? '#8c5f2d' : '#9c6e38');
-        indGrad.addColorStop(1, dark ? '#5c3d1c' : '#6c4b24');
+        indGrad.addColorStop(0, '#f4b86a');
+        indGrad.addColorStop(1, '#d8822e');
       } else {
-        indGrad.addColorStop(0, dark ? '#4b3e31' : '#7c6a58');
-        indGrad.addColorStop(0.6, dark ? '#322921' : '#5e4e3f');
-        indGrad.addColorStop(1, dark ? '#1f1914' : '#42362b');
+        indGrad.addColorStop(0, '#eea85a');
+        indGrad.addColorStop(1, '#dc8b3b');
       }
-      ctx.beginPath(); ctx.roundRect(indX, indY, indW, indH, 3);
+      ctx.beginPath(); ctx.roundRect(indX, indY, indW, indH, 4);
       ctx.fillStyle = indGrad; ctx.fill();
+      ctx.strokeStyle = dark ? 'rgba(30,20,10,.6)' : 'rgba(130,78,24,.45)';
+      ctx.lineWidth = 0.8; ctx.stroke();
 
-      ctx.beginPath(); ctx.roundRect(indX + 1.5, indY + 1.2, indW - 3, indH * 0.34, 1.5);
-      ctx.fillStyle = 'rgba(255,244,224,.22)'; ctx.fill();
+      ctx.beginPath(); ctx.roundRect(indX + 1.5, indY + 1, indW - 3, indH * 0.3, 2);
+      ctx.fillStyle = 'rgba(255,248,236,.28)'; ctx.fill();
+
+      const badgeFont = Math.max(5.5, Math.round(indH * 0.30));
+      ctx.font = `700 ${badgeFont}px monospace`;
+      ctx.fillStyle = '#1f2421';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('STATUS', indX + indW / 2, indY + indH * 0.36, indW - 4);
+      ctx.fillText(navigating ? 'TUNING' : stationId ? 'ON AIR' : 'STDBY', indX + indW / 2, indY + indH * 0.70, indW - 4);
     }
 
-    const microSize = Math.max(7.5, Math.round(boxS * 0.026));
-    ctx.font = `700 ${microSize}px sans-serif`;
-    const etchLight = dark ? 'rgba(200,226,246,.14)' : 'rgba(244,250,248,.46)';
-    const etchDark = dark ? 'rgba(192,218,236,.70)' : 'rgba(24,38,40,.76)';
+    // Etched Cyrillic / Latin scale labels (LON / Д, LAT / Ш)
+    const microSize = Math.max(7, Math.round(boxS * 0.025));
+    ctx.font = `700 ${microSize}px monospace`;
+    const etchLight = dark ? 'rgba(210,224,214,.14)' : 'rgba(246,250,244,.48)';
+    const etchDark = dark ? 'rgba(198,214,202,.76)' : 'rgba(31,36,33,.78)';
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = etchLight; ctx.fillText('LON', lonX - 6, lonY + lonH / 2 + 0.8);
-    ctx.fillStyle = etchDark; ctx.fillText('LON', lonX - 6, lonY + lonH / 2);
+    ctx.fillStyle = etchLight; ctx.fillText('LON/Д', lonX - 5, lonY + lonH / 2 + 0.8);
+    ctx.fillStyle = etchDark; ctx.fillText('LON/Д', lonX - 5, lonY + lonH / 2);
     ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillStyle = etchLight; ctx.fillText('LAT', latX + latW / 2, latY - 4.2);
-    ctx.fillStyle = etchDark; ctx.fillText('LAT', latX + latW / 2, latY - 5);
+    ctx.fillStyle = etchLight; ctx.fillText('LAT/Ш', latX + latW / 2, latY - 3.8);
+    ctx.fillStyle = etchDark; ctx.fillText('LAT/Ш', latX + latW / 2, latY - 4.6);
 
-    drawLonDrum(ctx, lonX, lonY, lonW, lonH, longitude, dark, accent, true);
-    drawLatDrum(ctx, latX, latY, latW, latH, latitude, dark, accent, true);
+    // Right-side etched telemetry readouts (matching spec panel 03)
+    const rightX = boxX + boxS - cOff * 1.1;
+    const teleSmall = Math.max(6, Math.round(boxS * 0.021));
+    const teleNum = Math.max(8, Math.round(boxS * 0.031));
+    const az = String(Math.round(((longitude % 360) + 360) % 360)).padStart(3, '0');
+    const freq = (87.2 + (Math.abs(latitude) % 20.5)).toFixed(1);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillStyle = dark ? 'rgba(176,192,182,.65)' : 'rgba(62,72,65,.78)';
+    ctx.font = `600 ${teleSmall}px monospace`;
+    ctx.fillText('ORBIT', rightX, lonY + 1);
+    ctx.font = `700 ${teleNum}px monospace`;
+    ctx.fillText('092', rightX, lonY + teleSmall + 2);
+    ctx.font = `600 ${teleSmall}px monospace`;
+    ctx.fillText('FREQ', rightX, lonY + teleSmall + teleNum + 8);
+    ctx.font = `700 ${teleNum}px monospace`;
+    ctx.fillText(freq, rightX, lonY + teleSmall * 2 + teleNum + 9);
+
+    ctx.textBaseline = 'bottom';
+    ctx.font = `600 ${teleSmall}px monospace`;
+    ctx.fillText('ANGLE', rightX, boxY + boxS - cOff - teleNum - 4);
+    ctx.font = `700 ${teleNum}px monospace`;
+    ctx.fillText(`${az}°`, rightX, boxY + boxS - cOff - 2);
+
+    drawLonDrum(ctx, lonX, lonY, lonW, lonH, longitude, dark, '#d94436', true);
+    drawLatDrum(ctx, latX, latY, latW, latH, latitude, dark, '#d94436', true);
+
+    // Subtle amber-orange lower fill bar inside LAT gauge (matching spec panel 03)
+    const latFillH = latH * 0.22;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(latX + 1.5, latY + latH - latFillH - 1, latW - 3, latFillH, 2.5);
+    ctx.fillStyle = 'rgba(230, 153, 74, 0.72)';
+    ctx.fill();
+    ctx.restore();
 
     const flangeR = r + Math.max(9.5, boxS * 0.032);
     ctx.beginPath(); ctx.arc(cx + 1.5, cy + 2.5, flangeR, 0, Math.PI * 2);
-    ctx.fillStyle = dark ? 'rgba(0,6,12,.48)' : 'rgba(18,34,36,.24)'; ctx.fill();
+    ctx.fillStyle = dark ? 'rgba(0,6,10,.48)' : 'rgba(24,34,28,.22)'; ctx.fill();
 
     const flangeGrad = ctx.createLinearGradient(cx - flangeR, cy - flangeR, cx + flangeR, cy + flangeR);
     if (dark) {
-      flangeGrad.addColorStop(0, '#4c5e6c');
-      flangeGrad.addColorStop(0.45, '#2b3843');
-      flangeGrad.addColorStop(1, '#141d25');
+      flangeGrad.addColorStop(0, '#445049');
+      flangeGrad.addColorStop(0.45, '#29322d');
+      flangeGrad.addColorStop(1, '#141a17');
     } else {
-      flangeGrad.addColorStop(0, '#cdd6d2');
-      flangeGrad.addColorStop(0.48, '#9aa7a2');
-      flangeGrad.addColorStop(1, '#6f7d79');
+      flangeGrad.addColorStop(0, '#c8d0c8');
+      flangeGrad.addColorStop(0.48, '#9aa49a');
+      flangeGrad.addColorStop(1, '#717c71');
     }
     ctx.beginPath(); ctx.arc(cx, cy, flangeR, 0, Math.PI * 2);
     ctx.fillStyle = flangeGrad; ctx.fill();
@@ -585,13 +628,13 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
     const stepR = r + Math.max(4.4, boxS * 0.015);
     const bezelGrad = ctx.createLinearGradient(cx - stepR, cy - stepR, cx + stepR, cy + stepR);
     if (dark) {
-      bezelGrad.addColorStop(0, '#0d151e');
-      bezelGrad.addColorStop(0.55, '#22313d');
-      bezelGrad.addColorStop(1, '#495f70');
+      bezelGrad.addColorStop(0, '#0f1512');
+      bezelGrad.addColorStop(0.55, '#242e29');
+      bezelGrad.addColorStop(1, '#48564e');
     } else {
-      bezelGrad.addColorStop(0, '#62706d');
-      bezelGrad.addColorStop(0.52, '#99a6a2');
-      bezelGrad.addColorStop(1, '#d3dcd9');
+      bezelGrad.addColorStop(0, '#646f64');
+      bezelGrad.addColorStop(0.52, '#99a399');
+      bezelGrad.addColorStop(1, '#d2dad2');
     }
     ctx.beginPath(); ctx.arc(cx, cy, stepR, 0, Math.PI * 2);
     ctx.fillStyle = bezelGrad; ctx.fill();
@@ -608,7 +651,7 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
     }
 
     ctx.beginPath(); ctx.arc(cx, cy, r + 1.8, 0, Math.PI * 2);
-    ctx.fillStyle = dark ? '#040a12' : '#162c32'; ctx.fill();
+    ctx.fillStyle = dark ? '#040a08' : '#1b2824'; ctx.fill();
   } else if (mode === 'jewel') {
     ctx.beginPath(); ctx.roundRect(boxX, boxY + 4.5, boxS, boxS, cornerR);
     ctx.fillStyle = dark ? 'rgba(0,6,14,.42)' : 'rgba(84,162,226,.18)'; ctx.fill();

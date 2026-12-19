@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { GlobeView } from './GlobeView';
 import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { MatrixRainBg } from './MatrixRainBg';
@@ -110,17 +111,8 @@ function SoyuzToggleSwitch({
   onPress: () => void;
   accessibilityLabel: string;
 }) {
-  const knobX = useRef(new Animated.Value(playing ? 24 : 0)).current;
-
-  useEffect(() => {
-    Animated.spring(knobX, {
-      toValue: playing ? 24 : 0,
-      speed: 24,
-      bounciness: 3,
-      useNativeDriver: true,
-    }).start();
-  }, [playing, knobX]);
-
+  // 3D brushed-metal cylindrical toggle lever inside a recessed dark metallic oval slot
+  // matching panel 06 of ИМП-2 · SOYUZ GLOBUS spec.
   return (
     <Pressable
       onPress={onPress}
@@ -129,49 +121,68 @@ function SoyuzToggleSwitch({
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [
         styles.soyuzSwitchWrap,
-        { opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
+        { opacity: disabled ? 0.5 : pressed ? 0.88 : 1 },
       ]}
     >
       {/* Left || pause indicator */}
       <View style={styles.soyuzIndPause}>
-        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.45 : 1 }]} />
-        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.45 : 1 }]} />
+        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.42 : 0.95 }]} />
+        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.42 : 0.95 }]} />
       </View>
 
-      {/* Recessed metallic track */}
-      <View
-        style={[
-          styles.soyuzTrack,
-          {
-            backgroundColor: dark ? '#242C28' : '#7E8880',
-            borderColor: dark ? '#4B5750' : '#5E6860',
-          },
-        ]}
-      >
-        <Animated.View
-          style={[
-            styles.soyuzThumb,
-            {
-              backgroundColor: dark ? '#C8D1CA' : '#D9DFD9',
-              borderColor: dark ? '#6B776F' : '#858F87',
-              transform: [{ translateX: knobX }],
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.soyuzThumbHighlight,
-              { backgroundColor: dark ? '#E8EEE9' : '#F4F7F3' },
-            ]}
-          />
-        </Animated.View>
-      </View>
+      {/* Recessed metallic slot + 3D brushed steel toggle stalk & circular cap */}
+      <Svg width={66} height={36} viewBox="0 0 66 36">
+        <Defs>
+          <LinearGradient id="soyuzBezel" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={dark ? '#56625a' : '#859086'} />
+            <Stop offset="0.5" stopColor={dark ? '#313a34' : '#bcc4bc'} />
+            <Stop offset="1" stopColor={dark ? '#647068' : '#e4e9e4'} />
+          </LinearGradient>
+          <LinearGradient id="soyuzSlot" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#141816" />
+            <Stop offset="0.45" stopColor="#262d29" />
+            <Stop offset="1" stopColor="#3c4540" />
+          </LinearGradient>
+          <LinearGradient id="soyuzStalk" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#f5f8f5" />
+            <Stop offset="0.32" stopColor="#b8c1ba" />
+            <Stop offset="0.68" stopColor="#6c756e" />
+            <Stop offset="1" stopColor="#a7b0a9" />
+          </LinearGradient>
+          <LinearGradient id="soyuzCap" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#f8faf8" />
+            <Stop offset="0.45" stopColor="#c5cec7" />
+            <Stop offset="1" stopColor="#6c766f" />
+          </LinearGradient>
+        </Defs>
+        {/* Outer metallic oval housing */}
+        <Rect x="2" y="4" width="62" height="28" rx="14" fill="url(#soyuzBezel)" stroke={dark ? '#111613' : '#6f7970'} strokeWidth="1" />
+        {/* Deep recessed dark slot */}
+        <Rect x="5.5" y="7.5" width="55" height="21" rx="10.5" fill="url(#soyuzSlot)" />
+        {playing ? (
+          <>
+            {/* Lever tilted RIGHT (playing) */}
+            <Path d="M22 13.5 L48 11 L48 25 L22 22.5 Z" fill="url(#soyuzStalk)" />
+            <Circle cx="48.5" cy="18" r="9.2" fill="rgba(0,0,0,0.28)" />
+            <Circle cx="48" cy="18" r="8.2" fill="url(#soyuzCap)" stroke="#5b645d" strokeWidth="0.9" />
+            <Circle cx="46.2" cy="15.8" r="2.6" fill="rgba(255,255,255,0.55)" />
+          </>
+        ) : (
+          <>
+            {/* Lever tilted LEFT (paused) */}
+            <Path d="M44 13.5 L18 11 L18 25 L44 22.5 Z" fill="url(#soyuzStalk)" />
+            <Circle cx="18.5" cy="18" r="9.2" fill="rgba(0,0,0,0.28)" />
+            <Circle cx="18" cy="18" r="8.2" fill="url(#soyuzCap)" stroke="#5b645d" strokeWidth="0.9" />
+            <Circle cx="16.2" cy="15.8" r="2.6" fill="rgba(255,255,255,0.55)" />
+          </>
+        )}
+      </Svg>
 
       {/* Right ▶ play indicator */}
       <View
         style={[
           styles.soyuzIndPlay,
-          { borderLeftColor: inkColor, opacity: playing ? 1 : 0.45 },
+          { borderLeftColor: inkColor, opacity: playing ? 0.95 : 0.42 },
         ]}
       />
     </Pressable>
@@ -250,7 +261,15 @@ export function RadioScreen() {
     }
   };
 
-  const lampBg = r.lampColor === 'brand' ? theme.brand : r.lampColor === 'amber' ? theme.amber : theme.lampIdle;
+  const lampBg = isSoyuz
+    ? r.lampColor === 'amber'
+      ? theme.amber
+      : '#36B368'
+    : r.lampColor === 'brand'
+    ? theme.brand
+    : r.lampColor === 'amber'
+    ? theme.amber
+    : theme.lampIdle;
   const barColor = r.scanning || r.buffering ? theme.amber : theme.brand;
   const showFaceInfo = r.showStation;
   const titleText = showFaceInfo && current ? current.name : r.scanning ? t('status-tuning') : t('status-empty-title');
@@ -260,8 +279,10 @@ export function RadioScreen() {
     const parts: string[] = [];
     if (current.country) parts.push(`${current.flag} ${current.country}`);
     if (localTime) parts.push(r.isZh ? `当地 ${localTime}` : `${localTime} local`);
-    const topTags = current.tags.map(titleTag).filter(Boolean).slice(0, 2);
-    parts.push(...topTags);
+    if (!isSoyuz) {
+      const topTags = current.tags.map(titleTag).filter(Boolean).slice(0, 2);
+      parts.push(...topTags);
+    }
     return parts.join(' · ');
   })();
 
@@ -283,15 +304,17 @@ export function RadioScreen() {
         </Pressable>
 
         {isSoyuz ? (
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.soyuzHeaderTitle,
-              { color: theme.ink, fontFamily: theme.fontMeta },
-            ]}
-          >
-            ИМП-2 · SOYUZ GLOBUS
-          </Text>
+          <View pointerEvents="none" style={styles.soyuzHeaderCenter}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.soyuzHeaderTitle,
+                { color: theme.ink, fontFamily: theme.fontMeta },
+              ]}
+            >
+              ИМП-2 · SOYUZ GLOBUS
+            </Text>
+          </View>
         ) : null}
 
         <View style={styles.headerActions}>
@@ -641,8 +664,13 @@ export function RadioScreen() {
                     { color: shuffleFg, fontFamily: isSoyuz ? theme.fontMeta : theme.fontTitle },
                   ]}
                 >
-                  {r.shuffleLocked ? t('shuffle-busy') : t('shuffle')}
+                  {r.shuffleLocked
+                    ? t('shuffle-busy')
+                    : isSoyuz && !r.isZh
+                    ? t('shuffle').toUpperCase()
+                    : t('shuffle')}
                 </Text>
+                {isSoyuz ? <View pointerEvents="none" style={styles.soyuzShuffleHighlight} /> : null}
               </Pressable>
             </View>
 
@@ -974,8 +1002,17 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 1.5,
   },
+  soyuzHeaderCenter: {
+    position: 'absolute',
+    left: 56,
+    right: 56,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   soyuzHeaderTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     letterSpacing: 1.5,
   },
@@ -1046,11 +1083,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
+    overflow: 'hidden',
+    position: 'relative',
     shadowColor: '#000000',
-    shadowOpacity: 0.14,
-    shadowRadius: 2,
-    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1.5 },
     elevation: 2,
+  },
+  soyuzShuffleHighlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(255, 250, 240, 0.42)',
   },
   soyuzShuffleText: {
     fontSize: 13.5,
