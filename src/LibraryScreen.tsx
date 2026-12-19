@@ -1,0 +1,548 @@
+import React, { useMemo } from 'react';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FavoriteHeart } from './Icons';
+import { SignalBars } from './RadioScreen';
+import { countrySummary, dayHeading } from './i18n';
+import { useRadio } from './store';
+import { useTheme } from './theme';
+import type { FootRow, Station } from './types';
+
+function StationRowContent({
+  station,
+  subtitle,
+  status,
+  live,
+  still,
+}: {
+  station: Station;
+  subtitle: string;
+  status: string;
+  live: boolean;
+  still: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.stationDetails}>
+      <View style={[styles.flagTile, { backgroundColor: theme.chipBg }]}>
+        <Text style={styles.flagText}>{station.flag}</Text>
+      </View>
+      <View style={styles.stationTextCol}>
+        <Text numberOfLines={1} style={[styles.stationName, { color: theme.ink }]}>
+          {station.name}
+        </Text>
+        {subtitle ? (
+          <Text numberOfLines={1} style={[styles.stationSub, { color: theme.muted }]}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {status ? (
+          <View style={styles.rowStatus}>
+            {live ? (
+              <SignalBars color={theme.brandDeep} width={12} height={11} barWidth={2.5} gap={1.5} still={still} />
+            ) : null}
+            <Text style={[styles.rowStatusText, { color: theme.brandDeep }]}>{status}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+export function LibraryScreen() {
+  const r = useRadio();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { t, wide, current } = r;
+  const showingHistory = r.bookTab === 'history';
+  const currentId = current?.id ?? '';
+  const now = useMemo(() => Date.now(), [r.footprint.recent]);
+
+  const listBottomPad = (wide ? 92 : 82) + Math.max(8, insets.bottom);
+
+  return (
+    <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
+      <View style={[styles.inner, wide && styles.innerWide]}>
+        {/* Header */}
+        <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
+          <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.ink, fontSize: wide ? 24 : 21 }]}>
+            {t('tab-library')}
+          </Text>
+          {showingHistory && r.footprint.countryCount > 0 ? (
+            <Pressable onPress={r.toggleCountries} style={styles.headerMetaBtn}>
+              <Text style={[styles.headerMeta, { color: theme.muted }]}>
+                {t('recent-countries')} {r.showCountries ? '▴' : '▾'}
+              </Text>
+            </Pressable>
+          ) : !showingHistory && (r.favoritesLoaded || r.favorites.length > 0) ? (
+            <Text style={[styles.headerMeta, { color: theme.muted }]}>
+              {r.favorites.length === 1
+                ? t('book-station-one')
+                : t('favs-count', { n: String(r.favorites.length) })}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Segmented Control */}
+        <View
+          style={[
+            styles.segmented,
+            { backgroundColor: theme.chipBg },
+            wide ? { marginHorizontal: 32, marginBottom: 14, maxWidth: 360 } : { marginHorizontal: 20, marginBottom: 8 },
+          ]}
+        >
+          {(['favorites', 'history'] as const).map((section) => {
+            const active = r.bookTab === section;
+            return (
+              <Pressable
+                key={section}
+                onPress={() => r.setBookTab(section)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[
+                  styles.segmentBtn,
+                  active && { backgroundColor: theme.segment },
+                ]}
+              >
+                <Text style={[styles.segmentText, { color: active ? theme.ink : theme.muted }]}>
+                  {section === 'history' ? t('tab-footprint') : t('tab-favorites')}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Favorites Tab */}
+        {!showingHistory ? (
+          <FlatList<Station>
+            data={r.favorites}
+            keyExtractor={(s) => s.id}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: wide ? 32 : 20,
+              paddingBottom: listBottomPad,
+            }}
+            ListEmptyComponent={
+              r.favoritesError ? (
+                <Pressable onPress={r.reloadFavorites} style={styles.retryFavsBtn}>
+                  <Text style={{ color: theme.brandDeep, fontWeight: '600' }}>{t('favorites-read-error')}</Text>
+                </Pressable>
+              ) : r.favoritesLoaded ? (
+                <View style={[styles.emptyCard, { borderColor: theme.dash }]}>
+                  <FavoriteHeart filled={false} size={32} theme={theme} />
+                  <Text style={[styles.emptyTitle, { color: theme.ink }]}>{t('favs-empty-title')}</Text>
+                  <Text style={[styles.emptyBody, { color: theme.muted }]}>{t('favs-empty-body')}</Text>
+                  <Pressable
+                    onPress={r.goRadioAndTune}
+                    style={({ pressed }) => [
+                      styles.emptyCta,
+                      { backgroundColor: theme.ink, transform: [{ scale: pressed ? 0.96 : 1 }] },
+                    ]}
+                  >
+                    <Text style={[styles.emptyCtaText, { color: theme.paper }]}>{t('favs-go')}</Text>
+                  </Pressable>
+                </View>
+              ) : undefined
+            }
+            renderItem={({ item: s }) => {
+              const isCurrent = s.id === currentId;
+              const status = isCurrent ? r.listStatus : '';
+              return (
+                <View
+                  style={[
+                    styles.cardRow,
+                    {
+                      backgroundColor: theme.panel,
+                      borderColor: isCurrent && status ? theme.brand : 'transparent',
+                      borderWidth: isCurrent && status ? 1.5 : 0,
+                    },
+                  ]}
+                >
+                  <Pressable
+                    onPress={() => r.playStation(s)}
+                    style={({ pressed }) => [styles.cardMain, { opacity: pressed ? 0.8 : 1 }]}
+                  >
+                    <StationRowContent
+                      station={s}
+                      subtitle={s.tagline}
+                      status={status}
+                      live={isCurrent && r.playing}
+                      still={r.reducedMotion}
+                    />
+                  </Pressable>
+                  {isCurrent && r.confirmedId === currentId && !r.scanning && !r.failedPlayer ? (
+                    <Pressable onPress={r.transport} style={styles.transportBtn}>
+                      <Text style={[styles.headerMeta, { color: theme.ink }]}>
+                        {r.wantPlay ? t('pause-aria') : t('play-aria')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={() => r.removeFav(s)}
+                    disabled={r.savingFavorite}
+                    accessibilityLabel={t('unfav-aria', { n: s.name })}
+                    style={({ pressed }) => [styles.unfavBtn, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <FavoriteHeart filled size={21} theme={theme} />
+                  </Pressable>
+                </View>
+              );
+            }}
+          />
+        ) : (
+          /* Footprint Tab */
+          <FlatList<FootRow>
+            data={r.footprint.recent}
+            keyExtractor={(row) => row.station.id}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: wide ? 32 : 20,
+              paddingBottom: listBottomPad,
+            }}
+            ListHeaderComponent={
+              <View style={styles.footHeader}>
+                {r.footprint.stationCount > 0 ? (
+                  <Pressable
+                    onPress={r.toggleCountries}
+                    style={[styles.summaryCard, { backgroundColor: theme.panel }]}
+                  >
+                    <View style={styles.summaryTextCol}>
+                      <Text style={[styles.summaryKicker, { color: theme.brandDeep }]}>
+                        {t('foot-summary-title')}
+                      </Text>
+                      <Text style={[styles.summaryBody, { color: theme.ink }]}>
+                        {r.footprint.countryCount === 1
+                          ? t('foot-summary-one', { stations: String(r.footprint.stationCount) })
+                          : t('foot-summary-body', {
+                              countries: String(r.footprint.countryCount),
+                              stations: String(r.footprint.stationCount),
+                            })}
+                      </Text>
+                    </View>
+                    <Text style={{ color: theme.muted, fontSize: 14 }}>
+                      {r.showCountries ? '▴' : '▾'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {r.showCountries && r.footprint.countries.length > 0 ? (
+                  <View style={styles.countryChips}>
+                    <Pressable
+                      onPress={() => r.filterHistory('')}
+                      style={[
+                        styles.countryChip,
+                        { backgroundColor: r.historyCountry === '' ? theme.chipBg : theme.panel },
+                      ]}
+                    >
+                      <Text style={[styles.countryChipText, { color: theme.ink }]}>{t('show-all')}</Text>
+                    </Pressable>
+                    {r.footprint.countries.map((c) => {
+                      const active = r.historyCountry === c.cc;
+                      return (
+                        <Pressable
+                          key={c.cc}
+                          onPress={() => r.filterHistory(c.cc)}
+                          style={[
+                            styles.countryChip,
+                            { backgroundColor: active ? theme.chipBg : theme.panel },
+                          ]}
+                        >
+                          <Text style={[styles.countryChipText, { color: theme.ink }]}>
+                            {c.flag} {countrySummary(t, c)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+
+                {r.historyCountry !== '' && r.footprint.recent.length === 0 ? (
+                  <Text style={[styles.emptyBody, { color: theme.muted, marginVertical: 12 }]}>
+                    {t('no-recent-country')}
+                  </Text>
+                ) : null}
+
+                {r.footprint.recent.length > 0 ? (
+                  <Text style={[styles.recentHeading, { color: theme.ink }]}>{t('recent-heading')}</Text>
+                ) : null}
+              </View>
+            }
+            ListEmptyComponent={
+              r.footprint.stationCount === 0 ? (
+                <Text style={[styles.emptyBody, { color: theme.muted, textAlign: 'center', paddingVertical: 36 }]}>
+                  {t('foot-empty')}
+                </Text>
+              ) : undefined
+            }
+            renderItem={({ item: row }) => {
+              const s = row.station;
+              const isCurrent = s.id === currentId;
+              const status = isCurrent ? r.listStatus : '';
+              return (
+                <View>
+                  {row.startsDay ? (
+                    <Text style={[styles.dayHeading, { color: theme.muted }]}>
+                      {dayHeading(t, row.at, now, r.utcOffset, r.isZh)}
+                    </Text>
+                  ) : null}
+                  <View
+                    style={[
+                      styles.cardRow,
+                      {
+                        backgroundColor: theme.panel,
+                        borderColor: isCurrent && status ? theme.brand : 'transparent',
+                        borderWidth: isCurrent && status ? 1.5 : 0,
+                      },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => r.playStation(s)}
+                      style={({ pressed }) => [styles.cardMain, { opacity: pressed ? 0.8 : 1 }]}
+                    >
+                      <StationRowContent
+                        station={s}
+                        subtitle={s.tagline}
+                        status={status}
+                        live={isCurrent && r.playing}
+                        still={r.reducedMotion}
+                      />
+                    </Pressable>
+                    {isCurrent && r.confirmedId === currentId && !r.scanning && !r.failedPlayer ? (
+                      <Pressable onPress={r.transport} style={styles.transportBtn}>
+                        <Text style={[styles.headerMeta, { color: theme.ink }]}>
+                          {r.wantPlay ? t('pause-aria') : t('play-aria')}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            }}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    minHeight: 0,
+  },
+  inner: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  innerWide: {
+    maxWidth: 780,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 60,
+  },
+  headerWide: {
+    paddingHorizontal: 32,
+    paddingTop: 18,
+    paddingBottom: 8,
+  },
+  headerNarrow: {
+    paddingHorizontal: 22,
+    paddingVertical: 4,
+  },
+  headerTitle: {
+    fontWeight: '700',
+  },
+  headerMetaBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  headerMeta: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  segmented: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 16,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  segmentText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  retryFavsBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  emptyCard: {
+    marginTop: 40,
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  emptyBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  emptyCta: {
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  emptyCtaText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 68,
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderRadius: 16,
+    gap: 8,
+  },
+  cardMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  stationDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  flagTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flagText: {
+    fontSize: 24,
+  },
+  stationTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  stationName: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  stationSub: {
+    fontSize: 12.5,
+  },
+  rowStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  rowStatusText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  transportBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unfavBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footHeader: {
+    gap: 12,
+    marginBottom: 8,
+  },
+  summaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    gap: 12,
+  },
+  summaryTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  summaryKicker: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  summaryBody: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  countryChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  countryChip: {
+    minHeight: 38,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 17,
+    justifyContent: 'center',
+  },
+  countryChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  recentHeading: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  dayHeading: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginTop: 10,
+    marginBottom: 6,
+    marginLeft: 4,
+  },
+});

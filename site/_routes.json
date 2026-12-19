@@ -1,5 +1,0 @@
-{
-  "version": 1,
-  "include": ["/ios-radio/*", "/", "/app", "/app/", "/app/library", "/app/favorites", "/app/history", "/privacy", "/privacy/", "/support", "/support/"],
-  "exclude": []
-}

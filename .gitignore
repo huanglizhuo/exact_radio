@@ -1,45 +1,21 @@
-# toolchains and SDK checkout (huge, machine-specific)
+node_modules/
+.expo/
+dist/
+web-build/
+ios/
+android/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.tsbuildinfo
+
+# Local repo directories
 .extern/
 .tools/
 .research/
-
-# build output
-airwave/target/
-airwave/dist/
-airwave/dist.*
-airwave/.exact/
-airwave/node_modules/
-airwave/app.contract.d.ts
-
-# local
-.DS_Store
-*.log
-.env.local
-
-# build caches from the CI attempt
-.exact-sdk/
-
-# local OTA origin
+.wrangler/
 origin/
-
-# wrangler files
-.wrangler
-.dev.vars*
-!.dev.vars.example
-!.env.example
-
-# Store signing and publisher credentials live outside this checkout.
-*.p8
-*.p12
-*.jks
-*.keystore
-*.mobileprovision
-*.provisionprofile
-__pycache__/
-*service-account*.json
-*service_account*.json
-play-publisher.json
-*.ipa
-*.aab
-*.pkg
-.cloudflare/
+.DS_Store

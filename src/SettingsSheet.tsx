@@ -1,0 +1,380 @@
+import React from 'react';
+import {
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ThemeGlyph } from './Icons';
+import { GENRE_KEYS, REGION_KEYS, THEME_KEYS, genreName, regionName, themeName, themeSub } from './i18n';
+import { useRadio } from './store';
+import { useTheme } from './theme';
+
+const PRIVACY_URL = 'https://radio.clothpath.com/privacy/';
+
+export function SettingsSheet() {
+  const r = useRadio();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { t, wide } = r;
+
+  if (!r.settingsOpen) return null;
+
+  return (
+    <Modal
+      visible={r.settingsOpen}
+      transparent
+      animationType="fade"
+      onRequestClose={r.closeSettings}
+    >
+      <View
+        style={[
+          styles.backdrop,
+          { backgroundColor: theme.scrim },
+          wide && styles.backdropWide,
+        ]}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={r.closeSettings} accessibilityLabel={t('settings-done')} />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            { backgroundColor: theme.paper },
+            wide
+              ? styles.sheetWide
+              : {
+                  borderTopLeftRadius: 30,
+                  borderTopRightRadius: 30,
+                  paddingBottom: Math.max(32, insets.bottom + 16),
+                  maxHeight: '88%',
+                },
+          ]}
+        >
+          {/* Grabber */}
+          {!wide ? (
+            <View style={styles.grabberWrap}>
+              <View style={[styles.grabber, { backgroundColor: theme.dash }]} />
+            </View>
+          ) : null}
+
+          {/* Header */}
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
+              {t('settings-title')}
+            </Text>
+            <Pressable
+              onPress={r.closeSettings}
+              style={({ pressed }) => [
+                styles.doneBtn,
+                { backgroundColor: theme.chipBg, transform: [{ scale: pressed ? 0.96 : 1 }] },
+              ]}
+            >
+              <Text style={[styles.doneText, { color: theme.ink }]}>{t('settings-done')}</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+            {/* Regions Multi-Select */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-regions')}</Text>
+              <View style={styles.chipRow}>
+                {REGION_KEYS.map((k) => {
+                  const selected = k === 'all' ? r.regions.length === 0 : r.regions.includes(k);
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => r.toggleRegion(k)}
+                      accessibilityState={{ selected }}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        {
+                          backgroundColor: selected ? theme.ink : theme.chipBg,
+                          transform: [{ scale: pressed ? 0.96 : 1 }],
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: selected ? theme.paper : theme.ink, fontWeight: selected ? '600' : '500' },
+                        ]}
+                      >
+                        {k === 'all' ? t('filter-world') : regionName(t, k)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Genre Single-Select */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-genre')}</Text>
+              <View style={styles.chipRow}>
+                {GENRE_KEYS.map((k) => {
+                  const selected = r.genre === k;
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => r.selectGenre(k)}
+                      accessibilityState={{ selected }}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        {
+                          backgroundColor: selected ? theme.ink : theme.chipBg,
+                          transform: [{ scale: pressed ? 0.96 : 1 }],
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: selected ? theme.paper : theme.ink, fontWeight: selected ? '600' : '500' },
+                        ]}
+                      >
+                        {genreName(t, k)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* 5 Globe Themes */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('settings-theme-heading')}</Text>
+              <View style={styles.themeGrid}>
+                {THEME_KEYS.map((k) => {
+                  const active = r.globeTheme === k;
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => r.selectTheme(k)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
+                      style={({ pressed }) => [
+                        styles.themeCard,
+                        {
+                          backgroundColor: active ? theme.chipBg : theme.panel,
+                          borderColor: active ? theme.brand : 'transparent',
+                          transform: [{ scale: pressed ? 0.97 : 1 }],
+                        },
+                      ]}
+                    >
+                      <View style={styles.themeCardTop}>
+                        <View style={[styles.glyphBox, { backgroundColor: theme.paper }]}>
+                          <ThemeGlyph kind={k} active={active} theme={theme} />
+                        </View>
+                        {active ? <View style={[styles.activeDot, { backgroundColor: theme.brand }]} /> : null}
+                      </View>
+                      <Text style={[styles.cardTitle, { color: theme.ink }]}>{themeName(t, k)}</Text>
+                      <Text style={[styles.cardSub, { color: theme.muted }]}>{themeSub(t, k)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Tuning Static Toggle */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-prefs')}</Text>
+              <Pressable
+                onPress={r.toggleTuningStatic}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: r.tuningStatic }}
+                style={({ pressed }) => [
+                  styles.switchRow,
+                  { backgroundColor: theme.panel, transform: [{ scale: pressed ? 0.98 : 1 }] },
+                ]}
+              >
+                <View style={styles.switchTextCol}>
+                  <Text style={[styles.cardTitle, { color: theme.ink }]}>{t('pref-static-title')}</Text>
+                  <Text style={[styles.cardSub, { color: theme.muted }]}>{t('pref-static-sub')}</Text>
+                </View>
+                <View
+                  style={[
+                    styles.switchBadge,
+                    { backgroundColor: r.tuningStatic ? theme.ink : theme.chipBg },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.switchBadgeText,
+                      { color: r.tuningStatic ? theme.paper : theme.muted },
+                    ]}
+                  >
+                    {r.tuningStatic ? t('pref-on') : t('pref-off')}
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
+
+            {/* Privacy Policy Link */}
+            <Pressable
+              onPress={() => Linking.openURL(PRIVACY_URL).catch(() => undefined)}
+              style={styles.privacyLink}
+            >
+              <Text style={[styles.privacyText, { color: theme.muted }]}>{t('privacy-policy')}</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  backdropWide: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  sheet: {
+    width: '100%',
+    paddingHorizontal: 22,
+    paddingTop: 8,
+    overflow: 'hidden',
+  },
+  sheetWide: {
+    width: 520,
+    maxWidth: '100%',
+    maxHeight: '88%',
+    borderRadius: 28,
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+  },
+  grabberWrap: {
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  grabber: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  doneBtn: {
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doneText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  scrollContent: {
+    gap: 18,
+    paddingBottom: 12,
+  },
+  section: {
+    gap: 10,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontSize: 14,
+  },
+  themeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  themeCard: {
+    width: '48%',
+    flexGrow: 1,
+    minWidth: 140,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    gap: 6,
+  },
+  themeCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  glyphBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  cardSub: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    borderRadius: 16,
+    gap: 12,
+  },
+  switchTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  switchBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  switchBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  privacyLink: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  privacyText: {
+    fontSize: 13,
+  },
+});

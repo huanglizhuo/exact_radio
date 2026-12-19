@@ -1,0 +1,1081 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Platform, useWindowDimensions } from 'react-native';
+import {
+  lastStation,
+  loadFavorites,
+  loadFootprint,
+  loadPrefs,
+  markBroken,
+  pushRecent,
+  resolveAim,
+  savePrefs,
+  setFavorite,
+  shuffleStation,
+  tuneAtLocation,
+} from './radio';
+import { createTranslator, detectLocale, regionName, genreName, type TFunc } from './i18n';
+import { useAudio } from './useAudio';
+import { resolveGlobeTheme } from './globe-chrome';
+import type { Footprint, Station } from './types';
+
+export type TabId = 'radio' | 'library';
+export type BookTab = 'favorites' | 'history';
+export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'reconnecting' | 'failed';
+
+const AIM_ATTEMPT_LIMIT = 5;
+const EMPTY_FOOTPRINT: Footprint = { latest: null, countryCount: 0, stationCount: 0, countries: [], recent: [] };
+
+export interface ToastState {
+  text: string;
+  action: '' | 'retune' | 'filters';
+  rev: number;
+}
+
+export interface RadioContextValue {
+  // Environment
+  isZh: boolean;
+  t: TFunc;
+  wide: boolean;
+  reducedMotion: boolean;
+  utcOffset: number;
+  // Navigation
+  tab: TabId;
+  bookTab: BookTab;
+  setTab: (tab: TabId) => void;
+  setBookTab: (tab: BookTab) => void;
+  goRadioAndTune: () => void;
+  // Settings modal
+  settingsOpen: boolean;
+  openSettings: () => void;
+  closeSettings: () => void;
+  // Prefs
+  regions: string[];
+  genre: string;
+  tuningStatic: boolean;
+  globeTheme: string;
+  filterSummary: string;
+  toggleRegion: (key: string) => void;
+  selectGenre: (key: string) => void;
+  selectTheme: (key: string) => void;
+  toggleTuningStatic: () => void;
+  // Player state
+  current: Station | null;
+  confirmedId: string;
+  wantPlay: boolean;
+  status: PlaybackStatus;
+  errorCode: string;
+  errorHint: string;
+  statusLabel: string;
+  lampColor: 'brand' | 'amber' | 'lampIdle';
+  playing: boolean;
+  buffering: boolean;
+  scanning: boolean;
+  tuning: boolean;
+  showStation: boolean;
+  failedPlayer: boolean;
+  listStatus: string;
+  shuffleLocked: boolean;
+  favoriteDisabled: boolean;
+  isFav: boolean;
+  relaxedGenre: boolean;
+  tuningHint: string;
+  aimMode: boolean;
+  aimEmpty: boolean;
+  aimNearby: boolean;
+  aimControls: boolean;
+  aimOriginLabel: string;
+  globeSearching: boolean;
+  globeAiming: boolean;
+  globeDragged: boolean;
+  radioVisible: boolean;
+  // Volume
+  volume: number;
+  muted: boolean;
+  setVolume: (v: number) => void;
+  toggleMute: () => void;
+  // Library
+  favorites: Station[];
+  favoritesLoaded: boolean;
+  favoritesError: boolean;
+  savingFavorite: boolean;
+  footprint: Footprint;
+  historyCountry: string;
+  showCountries: boolean;
+  toggleCountries: () => void;
+  filterHistory: (cc: string) => void;
+  reloadFavorites: () => void;
+  // Toast
+  toast: ToastState | null;
+  tapToast: () => void;
+  clearToast: () => void;
+  // Actions
+  tune: () => void;
+  playStation: (s: Station) => void;
+  togglePlay: () => void;
+  transport: () => void;
+  retry: () => void;
+  toggleFav: () => void;
+  removeFav: (s: Station) => void;
+  searchNearby: () => void;
+  cancelAim: () => void;
+  beginGlobeAim: () => void;
+  settleGlobeAim: (lat: number, lon: number) => void;
+  cancelGlobeAim: () => void;
+}
+
+const RadioContext = createContext<RadioContextValue | null>(null);
+
+export function useRadio(): RadioContextValue {
+  const ctx = useContext(RadioContext);
+  if (!ctx) throw new Error('useRadio must be used inside RadioProvider');
+  return ctx;
+}
+
+export function RadioProvider({ children }: { children: React.ReactNode }) {
+  const { width, height } = useWindowDimensions();
+  const wide = width >= 840 && height >= 500;
+  const isZh = useMemo(() => detectLocale() === 'zh', []);
+  const t = useMemo(() => createTranslator(isZh), [isZh]);
+  const utcOffset = useMemo(() => -new Date().getTimezoneOffset(), []);
+
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [appActive, setAppActive] = useState(true);
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion).catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      setAppActive(state === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Navigation & UI
+  const [tab, setTabState] = useState<TabId>('radio');
+  const [bookTab, setBookTab] = useState<BookTab>('favorites');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showCountries, setShowCountries] = useState(false);
+  const [historyCountry, setHistoryCountry] = useState('');
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  // Prefs
+  const [regions, setRegions] = useState<string[]>([]);
+  const [genre, setGenre] = useState('all');
+  const [tuningStatic, setTuningStatic] = useState(true);
+  const [globeTheme, setGlobeTheme] = useState<string>(resolveGlobeTheme());
+
+  // Library data
+  const [favorites, setFavorites] = useState<Station[]>([]);
+  const [favoritesLoaded, setFavoritesLoaded] = useState(false);
+  const [favoritesError, setFavoritesError] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const [footprint, setFootprint] = useState<Footprint>(EMPTY_FOOTPRINT);
+
+  // Playback & tuning state
+  const [current, setCurrent] = useState<Station | null>(null);
+  const [confirmedId, setConfirmedId] = useState('');
+  const [heard, setHeard] = useState(false);
+  const [wantPlay, setWantPlay] = useState(false);
+  const [status, setStatus] = useState<PlaybackStatus>('idle');
+  const [errorCode, setErrorCode] = useState('');
+  const [mediaRev, setMediaRev] = useState(0);
+  const [triedFallback, setTriedFallback] = useState(false);
+  const [reconnectTry, setReconnectTry] = useState(0);
+  const [tuning, setTuning] = useState(false);
+  const [dialRev, setDialRev] = useState(0);
+  const [autoPending, setAutoPending] = useState(false);
+  const [autoLeft, setAutoLeft] = useState(2);
+  const [namedPlayback, setNamedPlayback] = useState(false);
+  const [relaxedGenre, setRelaxedGenre] = useState(false);
+  const [staticTimedOut, setStaticTimedOut] = useState(false);
+  const [staticRev, setStaticRev] = useState(0);
+  const [volume, setVolumeState] = useState(85);
+  const [muted, setMuted] = useState(false);
+
+  // Globe aim state
+  const [globeAiming, setGlobeAiming] = useState(false);
+  const [globeDragged, setGlobeDragged] = useState(false);
+  const [aimMode, setAimMode] = useState(false);
+  const [aimLat, setAimLat] = useState(0);
+  const [aimLon, setAimLon] = useState(0);
+  const [aimOriginCc, setAimOriginCc] = useState('');
+  const [aimOriginLabel, setAimOriginLabel] = useState('');
+  const [aimEmpty, setAimEmpty] = useState(false);
+  const [aimNearby, setAimNearby] = useState(false);
+  const [aimAttempt, setAimAttempt] = useState(1);
+
+  const attemptedRef = useRef<string[]>([]);
+  const dialRevRef = useRef(0);
+  const toastRevRef = useRef(0);
+  const currentRef = useRef<Station | null>(null);
+  currentRef.current = current;
+  const confirmedIdRef = useRef('');
+  confirmedIdRef.current = confirmedId;
+  const heardRef = useRef(false);
+  heardRef.current = heard;
+  const statusRef = useRef<PlaybackStatus>('idle');
+  statusRef.current = status;
+  const wantPlayRef = useRef(false);
+  wantPlayRef.current = wantPlay;
+  const triedFallbackRef = useRef(false);
+  triedFallbackRef.current = triedFallback;
+  const tuningRef = useRef(false);
+  tuningRef.current = tuning;
+  const autoPendingRef = useRef(false);
+  autoPendingRef.current = autoPending;
+  const autoLeftRef = useRef(2);
+  autoLeftRef.current = autoLeft;
+  const aimModeRef = useRef(false);
+  aimModeRef.current = aimMode;
+  const aimNearbyRef = useRef(false);
+  aimNearbyRef.current = aimNearby;
+  const aimAttemptRef = useRef(1);
+  aimAttemptRef.current = aimAttempt;
+  const aimLatRef = useRef(0);
+  aimLatRef.current = aimLat;
+  const aimLonRef = useRef(0);
+  aimLonRef.current = aimLon;
+  const aimOriginCcRef = useRef('');
+  aimOriginCcRef.current = aimOriginCc;
+  const aimOriginLabelRef = useRef('');
+  aimOriginLabelRef.current = aimOriginLabel;
+  const regionsRef = useRef<string[]>(regions);
+  regionsRef.current = regions;
+  const genreRef = useRef(genre);
+  genreRef.current = genre;
+  const tuningStaticRef = useRef(tuningStatic);
+  tuningStaticRef.current = tuningStatic;
+  const globeThemeRef = useRef(globeTheme);
+  globeThemeRef.current = globeTheme;
+  const globeAimingRef = useRef(globeAiming);
+  globeAimingRef.current = globeAiming;
+  const reconnectTryRef = useRef(0);
+  reconnectTryRef.current = reconnectTry;
+  const mediaRevRef = useRef(0);
+  mediaRevRef.current = mediaRev;
+
+  const showToast = useCallback((text: string, action: '' | 'retune' | 'filters' = '') => {
+    toastRevRef.current += 1;
+    setToast({ text, action, rev: toastRevRef.current });
+  }, []);
+
+  const clearToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  // Auto-dismiss toast
+  useEffect(() => {
+    if (!toast) return;
+    const ms = toast.action ? 8000 : 2600;
+    const timer = setTimeout(() => {
+      setToast((prev) => (prev && prev.rev === toast.rev ? null : prev));
+    }, ms);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const refreshFootprint = useCallback(
+    async (filter = historyCountry) => {
+      try {
+        const fp = await loadFootprint(isZh, utcOffset, filter);
+        setFootprint(fp);
+      } catch {
+        // ignore read error
+      }
+    },
+    [isZh, utcOffset, historyCountry],
+  );
+
+  const reloadFavorites = useCallback(() => {
+    setFavoritesError(false);
+    loadFavorites(isZh)
+      .then((list) => {
+        setFavorites(list);
+        setFavoritesLoaded(true);
+      })
+      .catch(() => {
+        setFavoritesError(true);
+        setFavoritesLoaded(true);
+      });
+  }, [isZh]);
+
+  // Initial load: prefs, favorites, footprint, last station.
+  useEffect(() => {
+    let alive = true;
+    loadPrefs().then((p) => {
+      if (!alive) return;
+      setRegions(p.regions);
+      setGenre(p.genre || 'all');
+      setTuningStatic(p.tuningStatic);
+      setGlobeTheme(resolveGlobeTheme(p.globeTheme));
+    });
+    reloadFavorites();
+    loadFootprint(isZh, utcOffset, '').then((fp) => {
+      if (alive) setFootprint(fp);
+    }).catch(() => undefined);
+    lastStation(isZh).then((station) => {
+      if (!alive || !station || currentRef.current || tuningRef.current) return;
+      setCurrent(station);
+      setConfirmedId(station.id);
+      setWantPlay(false);
+      setStatus('idle');
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [isZh, utcOffset, reloadFavorites]);
+
+  // Derived states
+  const currentId = current?.id ?? '';
+  const hasCurrent = currentId !== '';
+  const playing = wantPlay && status === 'playing';
+  const buffering = wantPlay && status === 'loading' && !tuning;
+  const showStation = hasCurrent && confirmedId === currentId && !tuning && !autoPending && !aimEmpty;
+  const scanning =
+    aimEmpty || tuning || autoPending || (!showStation && wantPlay && (status === 'loading' || status === 'reconnecting'));
+  const failedPlayer = status === 'failed' && !autoPending && !tuning;
+  const shuffleLocked = tuning || (autoPending && !aimMode);
+  const favoriteDisabled = !showStation || savingFavorite;
+  const isFav = showStation && favorites.some((f) => f.id === currentId);
+  const radioVisible = tab === 'radio' && appActive && !settingsOpen;
+  const globeSearching = (tuning || autoPending) && !aimMode;
+  const aimControls = aimMode && scanning && (aimEmpty || aimAttempt >= 2 || aimNearby);
+  const curStream = current
+    ? triedFallback && current.fallback
+      ? current.fallback
+      : current.stream
+    : '';
+  const playStatic = tuningStatic && !aimEmpty && (scanning || buffering) && !staticTimedOut && !muted && radioVisible;
+
+  const lampColor: 'brand' | 'amber' | 'lampIdle' =
+    playing && !tuning ? 'brand' : tuning || buffering || status === 'reconnecting' ? 'amber' : 'lampIdle';
+
+  const statusLabel =
+    tuning || autoPending
+      ? t('status-tuning')
+      : !hasCurrent
+      ? t('status-standby')
+      : status === 'reconnecting'
+      ? t('status-reconnecting')
+      : status === 'loading'
+      ? t('status-buffering')
+      : status === 'failed'
+      ? t('status-off-air')
+      : !wantPlay
+      ? t('status-paused')
+      : t('status-on-air');
+
+  const listStatus =
+    tuning || autoPending
+      ? ''
+      : playing
+      ? t('row-playing')
+      : !namedPlayback
+      ? ''
+      : failedPlayer
+      ? t('row-failed')
+      : buffering || status === 'reconnecting'
+      ? t('row-connecting')
+      : '';
+
+  const errorHint =
+    errorCode === 'network'
+      ? t('error-network')
+      : errorCode === 'decode'
+      ? t('error-decode')
+      : errorCode === 'src-not-supported'
+      ? t('error-src')
+      : errorCode === 'not-allowed'
+      ? t('error-blocked')
+      : t('error-other');
+
+  const filterSummary = useMemo(() => {
+    const parts = regions.map((k) => regionName(t, k));
+    if (genre !== 'all') parts.push(genreName(t, genre));
+    return parts.join(' · ');
+  }, [regions, genre, t]);
+
+  const tuningHint =
+    !tuning && !autoPending && !aimEmpty && hasCurrent
+      ? t('connecting-stream')
+      : !aimMode
+      ? t('tuning-sub')
+      : aimEmpty
+      ? t('country-empty', { country: aimOriginLabel })
+      : aimNearby
+      ? t('tuning-nearby', { country: aimOriginLabel, count: String(aimAttempt) })
+      : t('tuning-country', { country: aimOriginLabel, attempt: String(aimAttempt), count: String(AIM_ATTEMPT_LIMIT) });
+
+  // Static sound timeout (2.8s)
+  useEffect(() => {
+    if (!playStatic) return;
+    const timer = setTimeout(() => setStaticTimedOut(true), 2800);
+    return () => clearTimeout(timer);
+  }, [playStatic, staticRev]);
+
+  // Stream startup timeout (8s)
+  useEffect(() => {
+    if (!wantPlay || status !== 'loading') return;
+    const rev = mediaRev;
+    const timer = setTimeout(() => {
+      if (wantPlayRef.current && statusRef.current === 'loading' && mediaRevRef.current === rev) {
+        playbackFailedRef.current(rev, 'network');
+      }
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [wantPlay, status, mediaRev]);
+
+  // Reconnect timer (1.5s)
+  useEffect(() => {
+    if (status !== 'reconnecting' || !wantPlay) return;
+    const timer = setTimeout(() => {
+      if (statusRef.current !== 'reconnecting' || !wantPlayRef.current) return;
+      if (reconnectTryRef.current >= 3) {
+        replacementOrStopRef.current('network');
+      } else {
+        setReconnectTry((n) => n + 1);
+        setMediaRev((n) => n + 1);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [status, wantPlay, reconnectTry]);
+
+  // Search deadline (30s)
+  useEffect(() => {
+    if (!scanning || aimEmpty) return;
+    const timer = setTimeout(() => {
+      cancelAim();
+      showToast(t('search-timeout'), 'retune');
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, [scanning, aimEmpty]);
+
+  const clearAim = useCallback(() => {
+    setAimEmpty(false);
+    setAimNearby(false);
+    setAimMode(false);
+    setAimOriginCc('');
+    setAimOriginLabel('');
+    setAimAttempt(1);
+  }, []);
+
+  const beginPlayback = useCallback(() => {
+    setTuning(false);
+    setAutoPending(false);
+    setWantPlay(true);
+    setStatus('loading');
+    setErrorCode('');
+    setTriedFallback(false);
+    setReconnectTry(0);
+    setMediaRev((n) => n + 1);
+  }, []);
+
+  const startStation = useCallback(
+    (s: Station, prior: string[]) => {
+      attemptedRef.current = [...prior, s.id];
+      setConfirmedId('');
+      setCurrent(s);
+      setHeard(false);
+      beginPlayback();
+    },
+    [beginPlayback],
+  );
+
+  const abandonAimCandidate = useCallback(() => {
+    setAutoPending(false);
+    if (currentRef.current && !heardRef.current && confirmedIdRef.current !== currentRef.current.id) {
+      setCurrent(null);
+      setMediaRev((n) => n + 1);
+      setWantPlay(false);
+      setErrorCode('');
+      setStatus('idle');
+    }
+  }, []);
+
+  const pausePlayback = useCallback(() => {
+    setWantPlay(false);
+    setStatus('paused');
+    setTuning(false);
+    setAutoPending(false);
+  }, []);
+
+  const failedSweep = useCallback(
+    (note: string, isAim: boolean, isNearby: boolean, attempt: number, originLabel: string) => {
+      if (isAim && !isNearby && note === 'empty') {
+        setAimEmpty(true);
+      } else if (isAim && !isNearby) {
+        setAutoPending(true);
+      } else {
+        if (statusRef.current === 'failed') {
+          setWantPlay(false);
+          setAutoLeft(0);
+        }
+        if (isNearby) {
+          showToast(
+            note === 'offline'
+              ? t('toast-aim-offline', { country: originLabel, count: String(attempt) })
+              : t('toast-aim-empty', { country: originLabel, count: String(attempt) }),
+            'retune',
+          );
+        } else if (note === 'offline') {
+          showToast(t('toast-network'), 'retune');
+        } else {
+          showToast(t('toast-empty'), 'filters');
+        }
+      }
+    },
+    [showToast, t],
+  );
+
+  const runShuffleSweep = useCallback(
+    async (exclude: string[]) => {
+      clearToast();
+      clearAim();
+      setGlobeAiming(false);
+      setStaticTimedOut(false);
+      setStaticRev((n) => n + 1);
+      setTuning(true);
+      const rev = ++dialRevRef.current;
+      setDialRev(rev);
+      const pick = await shuffleStation(rev, regionsRef.current, genreRef.current, exclude, isZh);
+      if (dialRevRef.current !== rev) return;
+      setTuning(false);
+      if (pick.station) {
+        startStation(pick.station, attemptedRef.current);
+        const relaxed = pick.note === 'relaxed';
+        setRelaxedGenre(relaxed);
+        if (relaxed) showToast(t('toast-relaxed'));
+      } else {
+        failedSweep(pick.note, false, false, 1, '');
+      }
+    },
+    [clearToast, clearAim, isZh, startStation, showToast, t, failedSweep],
+  );
+
+  const runAimSweep = useCallback(
+    async (lat: number, lon: number, cc: string, label: string, nearby: boolean, attempt: number, exclude: string[]) => {
+      setStaticTimedOut(false);
+      setStaticRev((n) => n + 1);
+      setTuning(true);
+      const rev = ++dialRevRef.current;
+      setDialRev(rev);
+      const pick = await tuneAtLocation(rev, lat, lon, cc, nearby, exclude, isZh);
+      if (dialRevRef.current !== rev) return;
+      setTuning(false);
+      if (pick.station) {
+        startStation(pick.station, attemptedRef.current);
+        setRelaxedGenre(false);
+        if (nearby && pick.station.country && pick.station.country !== label) {
+          showToast(t('toast-nearby', { from: label, count: String(attempt), to: pick.station.country }));
+        }
+      } else {
+        failedSweep(pick.note, true, nearby, attempt, label);
+      }
+    },
+    [isZh, startStation, showToast, t, failedSweep],
+  );
+
+  const tune = useCallback(() => {
+    if (shuffleLocked) return;
+    setNamedPlayback(false);
+    setAutoPending(false);
+    setAutoLeft(2);
+    attemptedRef.current = [];
+    const curId = currentRef.current?.id;
+    runShuffleSweep(curId ? [curId] : []);
+  }, [shuffleLocked, runShuffleSweep]);
+
+  const replacementOrStop = useCallback(
+    (code: string) => {
+      setStatus('failed');
+      setErrorCode(code);
+      const cur = currentRef.current;
+      if (cur && code !== 'not-allowed') {
+        markBroken(cur.id, code).catch(() => undefined);
+      }
+      if ((autoLeftRef.current > 0 || (aimModeRef.current && !aimNearbyRef.current)) && !tuningRef.current && !globeAimingRef.current) {
+        setAutoPending(true);
+      } else {
+        setWantPlay(false);
+      }
+    },
+    [],
+  );
+
+  const replacementOrStopRef = useRef(replacementOrStop);
+  replacementOrStopRef.current = replacementOrStop;
+
+  const playbackFailed = useCallback(
+    (attempt: number, code: string) => {
+      if (attempt !== mediaRevRef.current || !wantPlayRef.current || statusRef.current === 'failed') return;
+      if (code === 'not-allowed') {
+        setStatus('failed');
+        setErrorCode(code);
+        setWantPlay(false);
+        return;
+      }
+      if (statusRef.current !== 'reconnecting' || code !== 'network') {
+        const cur = currentRef.current;
+        if (cur && !triedFallbackRef.current && cur.fallback && cur.fallback !== cur.stream) {
+          setTriedFallback(true);
+          setStatus('loading');
+          setReconnectTry(0);
+          setMediaRev((n) => n + 1);
+        } else {
+          replacementOrStop(code);
+        }
+      }
+    },
+    [replacementOrStop],
+  );
+
+  const playbackFailedRef = useRef(playbackFailed);
+  playbackFailedRef.current = playbackFailed;
+
+  // Auto-skip after failure when allowed (900ms delay).
+  useEffect(() => {
+    if (!autoPending || !(aimMode || wantPlay)) return;
+    const timer = setTimeout(() => {
+      setAutoPending(false);
+      if (aimModeRef.current && !aimNearbyRef.current) {
+        const nextAttempt = aimAttemptRef.current >= AIM_ATTEMPT_LIMIT ? aimAttemptRef.current : aimAttemptRef.current + 1;
+        const goNearby = aimAttemptRef.current >= AIM_ATTEMPT_LIMIT;
+        setAimAttempt(nextAttempt);
+        if (goNearby) setAimNearby(true);
+        runAimSweep(
+          aimLatRef.current,
+          aimLonRef.current,
+          aimOriginCcRef.current,
+          aimOriginLabelRef.current,
+          goNearby,
+          nextAttempt,
+          attemptedRef.current,
+        );
+      } else if (aimModeRef.current) {
+        runAimSweep(
+          aimLatRef.current,
+          aimLonRef.current,
+          aimOriginCcRef.current,
+          aimOriginLabelRef.current,
+          true,
+          aimAttemptRef.current,
+          attemptedRef.current,
+        );
+      } else {
+        setAutoLeft((n) => Math.max(0, n - 1));
+        runShuffleSweep(attemptedRef.current);
+      }
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [autoPending, aimMode, wantPlay, runAimSweep, runShuffleSweep]);
+
+  const cancelAim = useCallback(() => {
+    const pauseCandidate = !tuningRef.current && !!currentRef.current && wantPlayRef.current && !autoPendingRef.current;
+    abandonAimCandidate();
+    dialRevRef.current += 1;
+    setDialRev(dialRevRef.current);
+    setTuning(false);
+    if (pauseCandidate) pausePlayback();
+    clearAim();
+    clearToast();
+  }, [abandonAimCandidate, pausePlayback, clearAim, clearToast]);
+
+  const searchNearby = useCallback(() => {
+    abandonAimCandidate();
+    setAimEmpty(false);
+    setAimNearby(true);
+    runAimSweep(
+      aimLatRef.current,
+      aimLonRef.current,
+      aimOriginCcRef.current,
+      aimOriginLabelRef.current,
+      true,
+      aimAttemptRef.current,
+      attemptedRef.current,
+    );
+  }, [abandonAimCandidate, runAimSweep]);
+
+  const beginGlobeAim = useCallback(() => {
+    setGlobeAiming(true);
+    setGlobeDragged(true);
+    if (aimModeRef.current) {
+      dialRevRef.current += 1;
+      setTuning(false);
+    }
+    setAutoPending(false);
+  }, []);
+
+  const cancelGlobeAim = useCallback(() => {
+    setGlobeAiming(false);
+  }, []);
+
+  const settleGlobeAim = useCallback(
+    (lat: number, lon: number) => {
+      const aim = resolveAim(lat, lon, isZh);
+      if (!aim.cc) {
+        setGlobeAiming(false);
+        return;
+      }
+      abandonAimCandidate();
+      clearToast();
+      setNamedPlayback(false);
+      setAutoPending(false);
+      setAutoLeft(2);
+      attemptedRef.current = [];
+      setRelaxedGenre(false);
+      setGlobeAiming(false);
+      setAimEmpty(false);
+      setAimNearby(false);
+      setAimMode(true);
+      setAimLat(aim.lat);
+      setAimLon(aim.lon);
+      setAimOriginCc(aim.cc);
+      setAimOriginLabel(aim.label);
+      setAimAttempt(1);
+      runAimSweep(aim.lat, aim.lon, aim.cc, aim.label, false, 1, []);
+    },
+    [isZh, abandonAimCandidate, clearToast, runAimSweep],
+  );
+
+  const playStation = useCallback(
+    (s: Station) => {
+      if (tuningRef.current) dialRevRef.current += 1;
+      setRelaxedGenre(false);
+      clearAim();
+      setNamedPlayback(true);
+      setAutoLeft(0);
+      startStation(s, []);
+    },
+    [clearAim, startStation],
+  );
+
+  const retry = useCallback(() => {
+    const cur = currentRef.current;
+    if (!cur) return;
+    setAutoLeft(namedPlayback ? 0 : 2);
+    attemptedRef.current = [cur.id];
+    beginPlayback();
+  }, [namedPlayback, beginPlayback]);
+
+  const transport = useCallback(() => {
+    if (wantPlayRef.current) {
+      pausePlayback();
+    } else if (statusRef.current === 'failed') {
+      retry();
+    } else if (!currentRef.current) {
+      tune();
+    } else {
+      if (mediaRevRef.current === 0) setMediaRev(1);
+      setWantPlay(true);
+      setStatus('loading');
+      setErrorCode('');
+    }
+  }, [pausePlayback, retry, tune]);
+
+  const togglePlay = useCallback(() => {
+    if (tuningRef.current && statusRef.current !== 'failed') tune();
+    else transport();
+  }, [tune, transport]);
+
+  const tapToast = useCallback(() => {
+    if (!toast) return;
+    if (toast.action === 'retune') {
+      if (aimModeRef.current) {
+        clearToast();
+        runAimSweep(
+          aimLatRef.current,
+          aimLonRef.current,
+          aimOriginCcRef.current,
+          aimOriginLabelRef.current,
+          aimNearbyRef.current,
+          aimAttemptRef.current,
+          attemptedRef.current,
+        );
+      } else {
+        tune();
+      }
+    } else if (toast.action === 'filters') {
+      clearToast();
+      setTabState('radio');
+      setSettingsOpen(true);
+    }
+  }, [toast, clearToast, runAimSweep, tune]);
+
+  // Favorites
+  const toggleFav = useCallback(() => {
+    const cur = currentRef.current;
+    if (!cur || !showStation || savingFavorite) return;
+    const nextVal = !favorites.some((f) => f.id === cur.id);
+    setSavingFavorite(true);
+    setFavorite(cur, nextVal)
+      .then((list) => setFavorites(list))
+      .catch(() => showToast(t('favorites-write-error')))
+      .finally(() => setSavingFavorite(false));
+  }, [showStation, savingFavorite, favorites, showToast, t]);
+
+  const removeFav = useCallback(
+    (s: Station) => {
+      if (savingFavorite) return;
+      setSavingFavorite(true);
+      setFavorite(s, false)
+        .then((list) => setFavorites(list))
+        .catch(() => showToast(t('favorites-write-error')))
+        .finally(() => setSavingFavorite(false));
+    },
+    [savingFavorite, showToast, t],
+  );
+
+  // Prefs
+  const persistPrefs = useCallback((next: { regions: string[]; genre: string; tuningStatic: boolean; globeTheme: string }) => {
+    savePrefs(next).catch(() => undefined);
+  }, []);
+
+  const toggleRegion = useCallback(
+    (key: string) => {
+      const next =
+        key === 'all'
+          ? []
+          : regionsRef.current.includes(key)
+          ? regionsRef.current.filter((x) => x !== key)
+          : [...regionsRef.current, key];
+      setRegions(next);
+      persistPrefs({ regions: next, genre: genreRef.current, tuningStatic: tuningStaticRef.current, globeTheme: globeThemeRef.current });
+    },
+    [persistPrefs],
+  );
+
+  const selectGenre = useCallback(
+    (key: string) => {
+      setGenre(key);
+      persistPrefs({ regions: regionsRef.current, genre: key, tuningStatic: tuningStaticRef.current, globeTheme: globeThemeRef.current });
+    },
+    [persistPrefs],
+  );
+
+  const selectTheme = useCallback(
+    (key: string) => {
+      setGlobeTheme(key);
+      persistPrefs({ regions: regionsRef.current, genre: genreRef.current, tuningStatic: tuningStaticRef.current, globeTheme: key });
+    },
+    [persistPrefs],
+  );
+
+  const toggleTuningStatic = useCallback(() => {
+    const next = !tuningStaticRef.current;
+    setTuningStatic(next);
+    persistPrefs({ regions: regionsRef.current, genre: genreRef.current, tuningStatic: next, globeTheme: globeThemeRef.current });
+  }, [persistPrefs]);
+
+  // Volume
+  const setVolume = useCallback((v: number) => {
+    const next = Math.max(0, Math.min(100, Math.round(v)));
+    setVolumeState(next);
+    if (next > 0) setMuted(false);
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      if (!next && volume === 0) setVolumeState(70);
+      return next;
+    });
+  }, [volume]);
+
+  const setTab = useCallback(
+    (next: TabId) => {
+      setTabState(next);
+      if (next === 'library') refreshFootprint(historyCountry);
+    },
+    [refreshFootprint, historyCountry],
+  );
+
+  const goRadioAndTune = useCallback(() => {
+    setTabState('radio');
+    tune();
+  }, [tune]);
+
+  const toggleCountries = useCallback(() => {
+    setShowCountries((prev) => {
+      const next = !prev;
+      if (!next) {
+        setHistoryCountry('');
+        refreshFootprint('');
+      }
+      return next;
+    });
+  }, [refreshFootprint]);
+
+  const filterHistory = useCallback(
+    (cc: string) => {
+      setHistoryCountry(cc);
+      refreshFootprint(cc);
+    },
+    [refreshFootprint],
+  );
+
+  // Web keyboard shortcuts: Space play/pause, ArrowRight shuffle, Escape close settings
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (settingsOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setSettingsOpen(false);
+        }
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'button' || target?.isContentEditable) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        tune();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsOpen, togglePlay, tune]);
+
+  // Audio callbacks
+  useAudio(
+    {
+      src: current && mediaRev > 0 ? curStream : '',
+      attempt: mediaRev,
+      wantPlay,
+      volume,
+      muted,
+      playStatic,
+      title: showStation && current ? current.name : t('app-name'),
+      artist: showStation && current ? current.tagline : '',
+      album: t('app-name'),
+      artwork: showStation && current ? current.favicon : undefined,
+    },
+    {
+      onPlaying: (attempt) => {
+        if (attempt !== mediaRevRef.current || tuningRef.current) return;
+        setStatus('playing');
+        setErrorCode('');
+        setReconnectTry(0);
+        const cur = currentRef.current;
+        if (cur && wantPlayRef.current) {
+          setConfirmedId(cur.id);
+          if (!heardRef.current) {
+            setHeard(true);
+            pushRecent(cur)
+              .then(() => refreshFootprint())
+              .catch(() => undefined);
+          }
+        }
+      },
+      onPaused: (attempt) => {
+        if (attempt !== mediaRevRef.current || tuningRef.current || autoPendingRef.current) return;
+        if (wantPlayRef.current && statusRef.current !== 'failed') {
+          pausePlayback();
+        }
+      },
+      onWaiting: (attempt) => {
+        if (attempt !== mediaRevRef.current || !wantPlayRef.current) return;
+        if (statusRef.current === 'loading' || statusRef.current === 'playing') {
+          setStatus('loading');
+        }
+      },
+      onEnded: (attempt) => {
+        if (attempt !== mediaRevRef.current || !wantPlayRef.current) return;
+        if (statusRef.current === 'loading' || statusRef.current === 'playing') {
+          setStatus('reconnecting');
+        }
+      },
+      onError: playbackFailed,
+      onNextTrack: tune,
+    },
+  );
+
+  const value: RadioContextValue = {
+    isZh,
+    t,
+    wide,
+    reducedMotion,
+    utcOffset,
+    tab,
+    bookTab,
+    setTab,
+    setBookTab,
+    goRadioAndTune,
+    settingsOpen,
+    openSettings: () => setSettingsOpen(true),
+    closeSettings: () => setSettingsOpen(false),
+    regions,
+    genre,
+    tuningStatic,
+    globeTheme,
+    filterSummary,
+    toggleRegion,
+    selectGenre,
+    selectTheme,
+    toggleTuningStatic,
+    current,
+    confirmedId,
+    wantPlay,
+    status,
+    errorCode,
+    errorHint,
+    statusLabel,
+    lampColor,
+    playing,
+    buffering,
+    scanning,
+    tuning,
+    showStation,
+    failedPlayer,
+    listStatus,
+    shuffleLocked,
+    favoriteDisabled,
+    isFav,
+    relaxedGenre,
+    tuningHint,
+    aimMode,
+    aimEmpty,
+    aimNearby,
+    aimControls,
+    aimOriginLabel,
+    globeSearching,
+    globeAiming,
+    globeDragged,
+    radioVisible,
+    volume,
+    muted,
+    setVolume,
+    toggleMute,
+    favorites,
+    favoritesLoaded,
+    favoritesError,
+    savingFavorite,
+    footprint,
+    historyCountry,
+    showCountries,
+    toggleCountries,
+    filterHistory,
+    reloadFavorites,
+    toast,
+    tapToast,
+    clearToast,
+    tune,
+    playStation,
+    togglePlay,
+    transport,
+    retry,
+    toggleFav,
+    removeFav,
+    searchNearby,
+    cancelAim,
+    beginGlobeAim,
+    settleGlobeAim,
+    cancelGlobeAim,
+  };
+
+  return <RadioContext.Provider value={value}>{children}</RadioContext.Provider>;
+}

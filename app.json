@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "漫游电台",
+    "slug": "roam-radio",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAFBFD"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.clothpath.airwave",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ]
+      }
+    },
+    "android": {
+      "package": "com.clothpath.airwave",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-maskable.png",
+        "monochromeImage": "./assets/icon-monochrome.png",
+        "backgroundColor": "#FAFBFD"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon.png",
+      "name": "漫游电台",
+      "shortName": "漫游电台",
+      "themeColor": "#FAFBFD",
+      "backgroundColor": "#FAFBFD"
+    },
+    "plugins": [
+      "expo-audio",
+      "expo-status-bar",
+      "expo-localization"
+    ]
+  }
+}
