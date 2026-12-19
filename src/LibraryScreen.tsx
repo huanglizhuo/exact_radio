@@ -12,7 +12,6 @@ import { FavoriteHeart } from './Icons';
 import { SignalBars } from './RadioScreen';
 import { countrySummary, dayHeading } from './i18n';
 import { useRadio } from './store';
-import { useTheme } from './theme';
 import type { FootRow, Station } from './types';
 
 function StationRowContent({
@@ -28,18 +27,34 @@ function StationRowContent({
   live: boolean;
   still: boolean;
 }) {
-  const theme = useTheme();
+  const { theme } = useRadio();
   return (
     <View style={styles.stationDetails}>
-      <View style={[styles.flagTile, { backgroundColor: theme.chipBg }]}>
+      <View
+        style={[
+          styles.flagTile,
+          {
+            backgroundColor: theme.chipBg,
+            borderRadius: Math.min(14, theme.radiusCard),
+            borderWidth: theme.borderWidth,
+            borderColor: theme.borderColor,
+          },
+        ]}
+      >
         <Text style={styles.flagText}>{station.flag}</Text>
       </View>
       <View style={styles.stationTextCol}>
-        <Text numberOfLines={1} style={[styles.stationName, { color: theme.ink }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.stationName, { color: theme.ink, fontFamily: theme.fontTitle }]}
+        >
           {station.name}
         </Text>
         {subtitle ? (
-          <Text numberOfLines={1} style={[styles.stationSub, { color: theme.muted }]}>
+          <Text
+            numberOfLines={1}
+            style={[styles.stationSub, { color: theme.muted, fontFamily: theme.fontMeta }]}
+          >
             {subtitle}
           </Text>
         ) : null}
@@ -48,7 +63,9 @@ function StationRowContent({
             {live ? (
               <SignalBars color={theme.brandDeep} width={12} height={11} barWidth={2.5} gap={1.5} still={still} />
             ) : null}
-            <Text style={[styles.rowStatusText, { color: theme.brandDeep }]}>{status}</Text>
+            <Text style={[styles.rowStatusText, { color: theme.brandDeep, fontFamily: theme.fontMeta }]}>
+              {status}
+            </Text>
           </View>
         ) : null}
       </View>
@@ -58,9 +75,8 @@ function StationRowContent({
 
 export function LibraryScreen() {
   const r = useRadio();
-  const theme = useTheme();
+  const { theme, t, wide, current } = r;
   const insets = useSafeAreaInsets();
-  const { t, wide, current } = r;
   const showingHistory = r.bookTab === 'history';
   const currentId = current?.id ?? '';
   const now = useMemo(() => Date.now(), [r.footprint.recent]);
@@ -88,12 +104,16 @@ export function LibraryScreen() {
           accessibilityViewIsModal
           style={[
             styles.sheet,
-            { backgroundColor: theme.paper },
+            {
+              backgroundColor: theme.paper,
+              borderColor: theme.borderColor,
+              borderWidth: theme.borderWidth,
+            },
             wide
-              ? styles.sheetWide
+              ? [styles.sheetWide, { borderRadius: theme.radiusSheet }]
               : {
-                  borderTopLeftRadius: 30,
-                  borderTopRightRadius: 30,
+                  borderTopLeftRadius: theme.radiusSheet,
+                  borderTopRightRadius: theme.radiusSheet,
                   height: '86%',
                 },
           ]}
@@ -108,17 +128,20 @@ export function LibraryScreen() {
           {/* Header */}
           <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
             <View style={styles.headerTitleCol}>
-              <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.ink }]}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.headerTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}
+              >
                 {t('tab-library')}
               </Text>
               {showingHistory && r.footprint.countryCount > 0 ? (
                 <Pressable onPress={r.toggleCountries} hitSlop={6}>
-                  <Text style={[styles.headerMeta, { color: theme.muted }]}>
+                  <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
                     {t('recent-countries')} {r.showCountries ? '▴' : '▾'}
                   </Text>
                 </Pressable>
               ) : !showingHistory && (r.favoritesLoaded || r.favorites.length > 0) ? (
-                <Text style={[styles.headerMeta, { color: theme.muted }]}>
+                <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
                   {r.favorites.length === 1
                     ? t('book-station-one')
                     : t('favs-count', { n: String(r.favorites.length) })}
@@ -129,10 +152,18 @@ export function LibraryScreen() {
               onPress={r.closeLibrary}
               style={({ pressed }) => [
                 styles.doneBtn,
-                { backgroundColor: theme.chipBg, transform: [{ scale: pressed ? 0.96 : 1 }] },
+                {
+                  backgroundColor: theme.chipBg,
+                  borderRadius: theme.radiusCard,
+                  borderWidth: theme.borderWidth,
+                  borderColor: theme.borderColor,
+                  transform: [{ scale: pressed ? 0.96 : 1 }],
+                },
               ]}
             >
-              <Text style={[styles.doneText, { color: theme.ink }]}>{t('settings-done')}</Text>
+              <Text style={[styles.doneText, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                {t('settings-done')}
+              </Text>
             </Pressable>
           </View>
 
@@ -140,7 +171,12 @@ export function LibraryScreen() {
           <View
             style={[
               styles.segmented,
-              { backgroundColor: theme.chipBg },
+              {
+                backgroundColor: theme.chipBg,
+                borderRadius: theme.radiusCard,
+                borderWidth: theme.borderWidth,
+                borderColor: theme.borderColor,
+              },
               wide ? { marginHorizontal: 28, marginBottom: 14, maxWidth: 360 } : { marginHorizontal: 20, marginBottom: 10 },
             ]}
           >
@@ -152,9 +188,18 @@ export function LibraryScreen() {
                   onPress={() => r.setBookTab(section)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
-                  style={[styles.segmentBtn, active && { backgroundColor: theme.segment }]}
+                  style={[
+                    styles.segmentBtn,
+                    { borderRadius: Math.max(2, theme.radiusCard - 3) },
+                    active && { backgroundColor: theme.segment },
+                  ]}
                 >
-                  <Text style={[styles.segmentText, { color: active ? theme.ink : theme.muted }]}>
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      { color: active ? theme.ink : theme.muted, fontFamily: theme.fontTitle },
+                    ]}
+                  >
                     {section === 'history' ? t('tab-footprint') : t('tab-favorites')}
                   </Text>
                 </Pressable>
@@ -178,18 +223,28 @@ export function LibraryScreen() {
                     <Text style={{ color: theme.brandDeep, fontWeight: '600' }}>{t('favorites-read-error')}</Text>
                   </Pressable>
                 ) : r.favoritesLoaded ? (
-                  <View style={[styles.emptyCard, { borderColor: theme.dash }]}>
+                  <View style={[styles.emptyCard, { borderColor: theme.dash, borderRadius: theme.radiusCard }]}>
                     <FavoriteHeart filled={false} size={32} theme={theme} />
-                    <Text style={[styles.emptyTitle, { color: theme.ink }]}>{t('favs-empty-title')}</Text>
-                    <Text style={[styles.emptyBody, { color: theme.muted }]}>{t('favs-empty-body')}</Text>
+                    <Text style={[styles.emptyTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                      {t('favs-empty-title')}
+                    </Text>
+                    <Text style={[styles.emptyBody, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                      {t('favs-empty-body')}
+                    </Text>
                     <Pressable
                       onPress={r.goRadioAndTune}
                       style={({ pressed }) => [
                         styles.emptyCta,
-                        { backgroundColor: theme.ink, transform: [{ scale: pressed ? 0.96 : 1 }] },
+                        {
+                          backgroundColor: theme.ink,
+                          borderRadius: theme.radiusButton,
+                          transform: [{ scale: pressed ? 0.96 : 1 }],
+                        },
                       ]}
                     >
-                      <Text style={[styles.emptyCtaText, { color: theme.paper }]}>{t('favs-go')}</Text>
+                      <Text style={[styles.emptyCtaText, { color: theme.paper, fontFamily: theme.fontTitle }]}>
+                        {t('favs-go')}
+                      </Text>
                     </Pressable>
                   </View>
                 ) : undefined
@@ -203,8 +258,9 @@ export function LibraryScreen() {
                       styles.cardRow,
                       {
                         backgroundColor: theme.panel,
-                        borderColor: isCurrent && status ? theme.brand : 'transparent',
-                        borderWidth: isCurrent && status ? 1.5 : 0,
+                        borderRadius: theme.radiusCard,
+                        borderColor: isCurrent && status ? theme.brand : theme.borderColor,
+                        borderWidth: isCurrent && status ? 1.5 : theme.borderWidth,
                       },
                     ]}
                   >
@@ -254,13 +310,21 @@ export function LibraryScreen() {
                   {r.footprint.stationCount > 0 ? (
                     <Pressable
                       onPress={r.toggleCountries}
-                      style={[styles.summaryCard, { backgroundColor: theme.panel }]}
+                      style={[
+                        styles.summaryCard,
+                        {
+                          backgroundColor: theme.panel,
+                          borderRadius: theme.radiusCard,
+                          borderWidth: theme.borderWidth,
+                          borderColor: theme.borderColor,
+                        },
+                      ]}
                     >
                       <View style={styles.summaryTextCol}>
-                        <Text style={[styles.summaryKicker, { color: theme.brandDeep }]}>
+                        <Text style={[styles.summaryKicker, { color: theme.brandDeep, fontFamily: theme.fontMeta }]}>
                           {t('foot-summary-title')}
                         </Text>
-                        <Text style={[styles.summaryBody, { color: theme.ink }]}>
+                        <Text style={[styles.summaryBody, { color: theme.ink, fontFamily: theme.fontTitle }]}>
                           {r.footprint.countryCount === 1
                             ? t('foot-summary-one', { stations: String(r.footprint.stationCount) })
                             : t('foot-summary-body', {
@@ -281,10 +345,17 @@ export function LibraryScreen() {
                         onPress={() => r.filterHistory('')}
                         style={[
                           styles.countryChip,
-                          { backgroundColor: r.historyCountry === '' ? theme.chipBg : theme.panel },
+                          {
+                            backgroundColor: r.historyCountry === '' ? theme.chipBg : theme.panel,
+                            borderRadius: theme.radiusCard,
+                            borderWidth: theme.borderWidth,
+                            borderColor: theme.borderColor,
+                          },
                         ]}
                       >
-                        <Text style={[styles.countryChipText, { color: theme.ink }]}>{t('show-all')}</Text>
+                        <Text style={[styles.countryChipText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
+                          {t('show-all')}
+                        </Text>
                       </Pressable>
                       {r.footprint.countries.map((c) => {
                         const active = r.historyCountry === c.cc;
@@ -294,10 +365,15 @@ export function LibraryScreen() {
                             onPress={() => r.filterHistory(c.cc)}
                             style={[
                               styles.countryChip,
-                              { backgroundColor: active ? theme.chipBg : theme.panel },
+                              {
+                                backgroundColor: active ? theme.chipBg : theme.panel,
+                                borderRadius: theme.radiusCard,
+                                borderWidth: theme.borderWidth,
+                                borderColor: active ? theme.brand : theme.borderColor,
+                              },
                             ]}
                           >
-                            <Text style={[styles.countryChipText, { color: theme.ink }]}>
+                            <Text style={[styles.countryChipText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
                               {c.flag} {countrySummary(t, c)}
                             </Text>
                           </Pressable>
@@ -340,8 +416,9 @@ export function LibraryScreen() {
                         styles.cardRow,
                         {
                           backgroundColor: theme.panel,
-                          borderColor: isCurrent && status ? theme.brand : 'transparent',
-                          borderWidth: isCurrent && status ? 1.5 : 0,
+                          borderRadius: theme.radiusCard,
+                          borderColor: isCurrent && status ? theme.brand : theme.borderColor,
+                          borderWidth: isCurrent && status ? 1.5 : theme.borderWidth,
                         },
                       ]}
                     >

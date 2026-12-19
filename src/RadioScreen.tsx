@@ -14,7 +14,6 @@ import { GlobeView } from './GlobeView';
 import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { estimateLocalTime, stationLongitude } from './radio';
 import { useRadio } from './store';
-import { useTheme } from './theme';
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -91,9 +90,8 @@ function titleTag(raw: string): string {
 
 export function RadioScreen() {
   const r = useRadio();
-  const theme = useTheme();
+  const { theme, t, wide, current } = r;
   const insets = useSafeAreaInsets();
-  const { t, wide, current } = r;
 
   const localTime = (() => {
     if (!current) return '';
@@ -102,7 +100,13 @@ export function RadioScreen() {
   })();
 
   const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
-  const shuffleFg = theme.dark ? theme.brandInk : '#FFFFFF';
+  const shuffleFg = theme.brandInk;
+  const playFg = theme.playOutline ? theme.ink : theme.paper;
+  const playBg = theme.playOutline
+    ? 'transparent'
+    : r.scanning
+    ? theme.chipBg
+    : theme.ink;
 
   const handleShare = async () => {
     if (!current) return;
@@ -181,11 +185,22 @@ export function RadioScreen() {
               accessibilityRole="button"
               style={({ pressed }) => [
                 styles.sleepPill,
-                { backgroundColor: theme.chipBg, opacity: pressed ? 0.7 : 1 },
+                {
+                  backgroundColor: theme.chipBg,
+                  borderRadius: theme.radiusCard,
+                  borderWidth: theme.borderWidth,
+                  borderColor: theme.borderColor,
+                  opacity: pressed ? 0.7 : 1,
+                },
               ]}
             >
               <TimerIcon color={theme.brandDeep} size={17} />
-              <Text style={[styles.sleepText, { color: theme.brandDeep }]}>
+              <Text
+                style={[
+                  styles.sleepText,
+                  { color: theme.brandDeep, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                ]}
+              >
                 {formatCountdown(r.sleepRemainingMs)}
               </Text>
             </Pressable>
@@ -215,6 +230,7 @@ export function RadioScreen() {
               cc={current?.countryCode ?? ''}
               still={r.reducedMotion || !r.radioVisible}
               dark={theme.dark}
+              bgColor={theme.paper}
               aiming={r.globeAiming || r.aimMode}
               theme={r.globeTheme}
               visible={r.radioVisible}
@@ -244,27 +260,54 @@ export function RadioScreen() {
               ) : (
                 <View style={[styles.lampDot, { backgroundColor: lampBg }]} />
               )}
-              <Text style={[styles.statusText, { color: theme.muted }]}>
+              <Text
+                style={[
+                  styles.statusText,
+                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                ]}
+              >
                 {r.statusLabel}
               </Text>
             </View>
 
             {/* 2. Station Name */}
-            <Text numberOfLines={2} style={[styles.stationTitle, { color: theme.ink }]}>
+            <Text
+              numberOfLines={2}
+              style={[styles.stationTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}
+            >
               {titleText}
             </Text>
 
             {/* 3. Single Compact Metadata Line */}
             {showFaceInfo && metaLine ? (
-              <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.metaLine, { color: theme.muted }]}>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={[
+                  styles.metaLine,
+                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                ]}
+              >
                 {metaLine}
               </Text>
             ) : r.scanning ? (
-              <Text numberOfLines={1} style={[styles.metaLine, { color: theme.muted }]}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.metaLine,
+                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                ]}
+              >
                 {r.tuningHint}
               </Text>
             ) : (
-              <Text numberOfLines={1} style={[styles.metaLine, { color: theme.muted }]}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.metaLine,
+                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                ]}
+              >
                 {!r.globeDragged && !current ? t('globe-cue') : t('standby-sub')}
               </Text>
             )}
@@ -273,31 +316,77 @@ export function RadioScreen() {
             {r.failedPlayer ? (
               <View style={styles.inlineRow}>
                 <AlertIcon color={theme.brandDeep} size={15} />
-                <Text style={[styles.errorText, { color: theme.brandDeep }]} numberOfLines={1}>
+                <Text
+                  style={[styles.errorText, { color: theme.brandDeep, fontFamily: theme.fontMeta }]}
+                  numberOfLines={1}
+                >
                   {r.errorHint}
                 </Text>
                 <Pressable onPress={r.retry} style={styles.inlineBtn}>
-                  <Text style={[styles.inlineBtnText, { color: theme.ink }]}>{t('retry')}</Text>
+                  <Text style={[styles.inlineBtnText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
+                    {t('retry')}
+                  </Text>
                 </Pressable>
                 <Pressable onPress={r.tune} style={styles.inlineBtn}>
-                  <Text style={[styles.inlineBtnText, { color: theme.ink }]}>{t('next')}</Text>
+                  <Text style={[styles.inlineBtnText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
+                    {t('next')}
+                  </Text>
                 </Pressable>
               </View>
             ) : r.aimControls ? (
               <View style={styles.inlineRow}>
                 {!r.aimNearby ? (
-                  <Pressable onPress={r.searchNearby} style={[styles.aimBtn, { backgroundColor: theme.chipBg }]}>
-                    <Text style={[styles.aimBtnText, { color: theme.ink }]}>{t('search-nearby')}</Text>
+                  <Pressable
+                    onPress={r.searchNearby}
+                    style={[
+                      styles.aimBtn,
+                      {
+                        backgroundColor: theme.chipBg,
+                        borderRadius: theme.radiusCard,
+                        borderWidth: theme.borderWidth,
+                        borderColor: theme.borderColor,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.aimBtnText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
+                      {t('search-nearby')}
+                    </Text>
                   </Pressable>
                 ) : null}
-                <Pressable onPress={r.cancelAim} style={[styles.aimBtn, { backgroundColor: theme.panel }]}>
-                  <Text style={[styles.aimBtnText, { color: theme.muted }]}>{t('cancel')}</Text>
+                <Pressable
+                  onPress={r.cancelAim}
+                  style={[
+                    styles.aimBtn,
+                    {
+                      backgroundColor: theme.panel,
+                      borderRadius: theme.radiusCard,
+                      borderWidth: theme.borderWidth,
+                      borderColor: theme.borderColor,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.aimBtnText, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                    {t('cancel')}
+                  </Text>
                 </Pressable>
               </View>
             ) : r.scanning ? (
               <View style={styles.inlineRow}>
-                <Pressable onPress={r.cancelAim} style={[styles.aimBtn, { backgroundColor: theme.panel }]}>
-                  <Text style={[styles.aimBtnText, { color: theme.muted }]}>{t('cancel')}</Text>
+                <Pressable
+                  onPress={r.cancelAim}
+                  style={[
+                    styles.aimBtn,
+                    {
+                      backgroundColor: theme.panel,
+                      borderRadius: theme.radiusCard,
+                      borderWidth: theme.borderWidth,
+                      borderColor: theme.borderColor,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.aimBtnText, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                    {t('cancel')}
+                  </Text>
                 </Pressable>
               </View>
             ) : null}
@@ -326,23 +415,26 @@ export function RadioScreen() {
                 style={({ pressed }) => [
                   styles.playBtn,
                   {
-                    backgroundColor: r.scanning ? theme.chipBg : theme.ink,
-                    opacity: r.scanning ? 0.65 : 1,
+                    backgroundColor: playBg,
+                    borderRadius: theme.radiusPlay,
+                    borderWidth: theme.playOutline ? 1.5 : theme.borderWidth,
+                    borderColor: theme.playOutline ? theme.ink : theme.borderColor,
+                    opacity: r.scanning ? 0.55 : 1,
                     transform: [{ scale: pressed ? 0.95 : 1 }],
                   },
                 ]}
               >
                 {r.wantPlay && !r.scanning ? (
                   <View style={styles.pauseBars}>
-                    <View style={[styles.pauseBar, { backgroundColor: theme.paper }]} />
-                    <View style={[styles.pauseBar, { backgroundColor: theme.paper }]} />
+                    <View style={[styles.pauseBar, { backgroundColor: playFg }]} />
+                    <View style={[styles.pauseBar, { backgroundColor: playFg }]} />
                   </View>
                 ) : (
                   <View
                     style={[
                       styles.playTriangle,
                       {
-                        borderLeftColor: r.scanning ? theme.ink : theme.paper,
+                        borderLeftColor: r.scanning && !theme.playOutline ? theme.ink : playFg,
                         opacity: r.scanning ? 0.45 : 1,
                       },
                     ]}
@@ -358,13 +450,21 @@ export function RadioScreen() {
                   styles.shufflePill,
                   {
                     backgroundColor: theme.brand,
+                    borderRadius: theme.radiusButton,
+                    borderWidth: theme.borderWidth,
+                    borderColor: theme.borderWidth > 0 ? theme.brandDeep : 'transparent',
                     opacity: r.shuffleLocked ? 0.65 : 1,
                     transform: [{ scale: pressed ? 0.96 : 1 }],
                   },
                 ]}
               >
                 <ShuffleIcon color={shuffleFg} size={19} />
-                <Text style={[styles.shufflePillText, { color: shuffleFg }]}>
+                <Text
+                  style={[
+                    styles.shufflePillText,
+                    { color: shuffleFg, fontFamily: theme.fontTitle },
+                  ]}
+                >
                   {r.shuffleLocked ? t('shuffle-busy') : t('shuffle')}
                 </Text>
               </Pressable>

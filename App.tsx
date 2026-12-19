@@ -6,13 +6,11 @@ import { LibraryScreen } from './src/LibraryScreen';
 import { RadioScreen } from './src/RadioScreen';
 import { SettingsSheet } from './src/SettingsSheet';
 import { RadioProvider, useRadio } from './src/store';
-import { useTheme } from './src/theme';
 
 function Shell() {
   const r = useRadio();
-  const theme = useTheme();
+  const { theme, t } = r;
   const insets = useSafeAreaInsets();
-  const { t } = r;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper }]}>
@@ -34,19 +32,34 @@ function Shell() {
                 {
                   backgroundColor: theme.toastDark,
                   borderColor: theme.toastBorder,
-                  borderWidth: 1.5,
+                  borderWidth: Math.max(1, theme.borderWidth),
+                  borderRadius: theme.radiusCard,
                   transform: [{ scale: pressed ? 0.97 : 1 }],
                 },
               ]}
             >
-              <Text style={[styles.toastText, { color: theme.iconCream }]}>{r.toast.text}</Text>
-              <Text style={[styles.toastAct, { color: theme.iconCream }]}>
+              <Text style={[styles.toastText, { color: theme.iconCream, fontFamily: theme.fontMeta }]}>
+                {r.toast.text}
+              </Text>
+              <Text style={[styles.toastAct, { color: theme.iconCream, fontFamily: theme.fontMeta }]}>
                 {r.toast.action === 'filters' ? t('toast-change-filters') : t('retry')}
               </Text>
             </Pressable>
           ) : (
-            <View style={[styles.toastCard, { backgroundColor: theme.toastDark }]}>
-              <Text style={[styles.toastText, { color: theme.iconCream }]}>{r.toast.text}</Text>
+            <View
+              style={[
+                styles.toastCard,
+                {
+                  backgroundColor: theme.toastDark,
+                  borderColor: theme.toastBorder,
+                  borderWidth: theme.borderWidth,
+                  borderRadius: theme.radiusCard,
+                },
+              ]}
+            >
+              <Text style={[styles.toastText, { color: theme.iconCream, fontFamily: theme.fontMeta }]}>
+                {r.toast.text}
+              </Text>
             </View>
           )}
         </View>

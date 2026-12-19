@@ -3,6 +3,7 @@ import { GlobeCamera } from '../src/globe-camera';
 import { resolveGlobeTheme } from '../src/globe-chrome';
 import { flagEmoji, locateAt } from '../src/globe-geo';
 import { drawShuffleGlobe } from '../src/shuffle-globe';
+import { getTheme } from '../src/theme';
 import type { Ctx2D } from '../src/types';
 
 function render(
@@ -105,6 +106,40 @@ test('all four globe themes resolve and render without throwing', () => {
       expect(out.labels).toContain(`${flagEmoji('JP')} JP`);
     }
   }
+});
+
+test('getTheme returns distinct palettes for all 4 themes and keeps matrix always dark', () => {
+  const jewelLight = getTheme('jewel', 'light');
+  const jewelDark = getTheme('jewel', 'dark');
+  const soyuzLight = getTheme('soyuz', 'light');
+  const fieldLight = getTheme('field', 'light');
+  const matrixLight = getTheme('matrix', 'light');
+  const matrixDark = getTheme('matrix', 'dark');
+
+  expect(jewelLight.dark).toBe(false);
+  expect(jewelDark.dark).toBe(true);
+  expect(jewelLight.paper).toBe('#FAFBFD');
+  expect(jewelLight.borderWidth).toBe(0);
+  expect(jewelLight.playOutline).toBe(false);
+
+  expect(soyuzLight.dark).toBe(false);
+  expect(soyuzLight.radiusPlay).toBe(10);
+  expect(soyuzLight.borderWidth).toBe(1.5);
+  expect(soyuzLight.paper).not.toBe(jewelLight.paper);
+
+  expect(fieldLight.dark).toBe(false);
+  expect(fieldLight.playOutline).toBe(true);
+  expect(fieldLight.borderWidth).toBe(1);
+  expect(fieldLight.paper).not.toBe(soyuzLight.paper);
+
+  expect(matrixLight.dark).toBe(true);
+  expect(matrixLight.paper).toBe('#040B07');
+  expect(matrixLight.playOutline).toBe(true);
+  expect(matrixLight.radiusPlay).toBe(3);
+  expect(matrixLight).toEqual(matrixDark);
+
+  // Legacy 'pure' gracefully falls back to jewel.
+  expect(getTheme('pure', 'light').id).toBe('jewel');
 });
 
 test('searching, zero coordinates, and locateAt work properly', () => {

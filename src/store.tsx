@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Platform, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import {
   fetchStationById,
   lastStation,
@@ -17,6 +17,7 @@ import {
 import { createTranslator, detectLocale, genreName, moodName, regionName, type TFunc } from './i18n';
 import { useAudio } from './useAudio';
 import { resolveGlobeTheme } from './globe-chrome';
+import { getTheme, type Palette } from './theme';
 import type { Footprint, MoodPreset, Station } from './types';
 
 export type BookTab = 'favorites' | 'history';
@@ -33,6 +34,7 @@ export interface ToastState {
 
 export interface RadioContextValue {
   // Environment
+  theme: Palette;
   isZh: boolean;
   t: TFunc;
   wide: boolean;
@@ -144,6 +146,7 @@ export function useRadio(): RadioContextValue {
 export function RadioProvider({ children }: { children: React.ReactNode }) {
   const { width, height } = useWindowDimensions();
   const wide = width >= 840 && height >= 500;
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const isZh = useMemo(() => detectLocale() === 'zh', []);
   const t = useMemo(() => createTranslator(isZh), [isZh]);
   const utcOffset = useMemo(() => -new Date().getTimezoneOffset(), []);
@@ -177,6 +180,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const [genre, setGenre] = useState('all');
   const [tuningStatic, setTuningStatic] = useState(true);
   const [globeTheme, setGlobeTheme] = useState<string>(resolveGlobeTheme());
+  const theme = useMemo(() => getTheme(globeTheme, scheme), [globeTheme, scheme]);
   const [curatedMode, setCuratedMode] = useState(true);
   const [mood, setMood] = useState<MoodPreset>('');
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
@@ -1182,6 +1186,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value: RadioContextValue = {
+    theme,
     isZh,
     t,
     wide,

@@ -12,6 +12,7 @@ export interface GlobeViewProps {
   cc: string;
   still: boolean;
   dark: boolean;
+  bgColor?: string;
   aiming: boolean;
   theme: string;
   visible: boolean;
@@ -45,6 +46,7 @@ export function GlobeView({
   cc,
   still,
   dark,
+  bgColor,
   aiming,
   theme,
   visible,
@@ -129,7 +131,7 @@ export function GlobeView({
         showsVerticalScrollIndicator={false}
         overScrollMode="never"
         javaScriptEnabled
-        style={[styles.webview, { backgroundColor: dark ? '#0D151D' : '#FAFBFD' }]}
+        style={[styles.webview, { backgroundColor: bgColor ?? (dark ? '#0D151D' : '#FAFBFD') }]}
         containerStyle={styles.webview}
       />
     </View>

@@ -12,7 +12,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeGlyph } from './Icons';
 import { GENRE_KEYS, MOOD_KEYS, REGION_KEYS, THEME_KEYS, genreName, moodName, regionName, themeName, themeSub } from './i18n';
 import { useRadio } from './store';
-import { useTheme } from './theme';
 
 const PRIVACY_URL = 'https://radio.clothpath.com/privacy/';
 const SLEEP_OPTIONS = [null, 15, 30, 45, 60] as const;
@@ -26,9 +25,8 @@ function formatCountdown(ms: number): string {
 
 export function SettingsSheet() {
   const r = useRadio();
-  const theme = useTheme();
+  const { theme, t, wide } = r;
   const insets = useSafeAreaInsets();
-  const { t, wide } = r;
 
   if (!r.settingsOpen) return null;
 
@@ -53,12 +51,16 @@ export function SettingsSheet() {
           accessibilityViewIsModal
           style={[
             styles.sheet,
-            { backgroundColor: theme.paper },
+            {
+              backgroundColor: theme.paper,
+              borderColor: theme.borderColor,
+              borderWidth: theme.borderWidth,
+            },
             wide
-              ? styles.sheetWide
+              ? [styles.sheetWide, { borderRadius: theme.radiusSheet }]
               : {
-                  borderTopLeftRadius: 30,
-                  borderTopRightRadius: 30,
+                  borderTopLeftRadius: theme.radiusSheet,
+                  borderTopRightRadius: theme.radiusSheet,
                   paddingBottom: Math.max(32, insets.bottom + 16),
                   maxHeight: '88%',
                 },
@@ -73,24 +75,34 @@ export function SettingsSheet() {
 
           {/* Header */}
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
+            <Text accessibilityRole="header" style={[styles.title, { color: theme.ink, fontFamily: theme.fontTitle }]}>
               {t('settings-title')}
             </Text>
             <Pressable
               onPress={r.closeSettings}
               style={({ pressed }) => [
                 styles.doneBtn,
-                { backgroundColor: theme.chipBg, transform: [{ scale: pressed ? 0.96 : 1 }] },
+                {
+                  backgroundColor: theme.chipBg,
+                  borderRadius: theme.radiusCard,
+                  borderWidth: theme.borderWidth,
+                  borderColor: theme.borderColor,
+                  transform: [{ scale: pressed ? 0.96 : 1 }],
+                },
               ]}
             >
-              <Text style={[styles.doneText, { color: theme.ink }]}>{t('settings-done')}</Text>
+              <Text style={[styles.doneText, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                {t('settings-done')}
+              </Text>
             </Pressable>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             {/* Mood Presets */}
             <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-mood')}</Text>
+              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
+                {t('sheet-mood')}
+              </Text>
               <View style={styles.chipRow}>
                 {MOOD_KEYS.map((k) => {
                   const selected = r.mood === k;
@@ -103,6 +115,9 @@ export function SettingsSheet() {
                         styles.chip,
                         {
                           backgroundColor: selected ? theme.brand : theme.chipBg,
+                          borderRadius: theme.radiusCard,
+                          borderWidth: theme.borderWidth,
+                          borderColor: selected ? theme.brandDeep : theme.borderColor,
                           transform: [{ scale: pressed ? 0.96 : 1 }],
                         },
                       ]}
@@ -110,7 +125,11 @@ export function SettingsSheet() {
                       <Text
                         style={[
                           styles.chipText,
-                          { color: selected ? theme.brandInk : theme.ink, fontWeight: selected ? '600' : '500' },
+                          {
+                            color: selected ? theme.brandInk : theme.ink,
+                            fontWeight: selected ? '600' : '500',
+                            fontFamily: theme.fontMeta,
+                          },
                         ]}
                       >
                         {moodName(t, k)}
@@ -123,7 +142,9 @@ export function SettingsSheet() {
 
             {/* Regions Multi-Select */}
             <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-regions')}</Text>
+              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
+                {t('sheet-regions')}
+              </Text>
               <View style={styles.chipRow}>
                 {REGION_KEYS.map((k) => {
                   const selected = k === 'all' ? r.regions.length === 0 : r.regions.includes(k);
@@ -136,6 +157,9 @@ export function SettingsSheet() {
                         styles.chip,
                         {
                           backgroundColor: selected ? theme.ink : theme.chipBg,
+                          borderRadius: theme.radiusCard,
+                          borderWidth: theme.borderWidth,
+                          borderColor: selected ? theme.ink : theme.borderColor,
                           transform: [{ scale: pressed ? 0.96 : 1 }],
                         },
                       ]}
@@ -143,7 +167,11 @@ export function SettingsSheet() {
                       <Text
                         style={[
                           styles.chipText,
-                          { color: selected ? theme.paper : theme.ink, fontWeight: selected ? '600' : '500' },
+                          {
+                            color: selected ? theme.paper : theme.ink,
+                            fontWeight: selected ? '600' : '500',
+                            fontFamily: theme.fontMeta,
+                          },
                         ]}
                       >
                         {k === 'all' ? t('filter-world') : regionName(t, k)}
@@ -156,7 +184,9 @@ export function SettingsSheet() {
 
             {/* Genre Single-Select */}
             <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-genre')}</Text>
+              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
+                {t('sheet-genre')}
+              </Text>
               <View style={styles.chipRow}>
                 {GENRE_KEYS.map((k) => {
                   const selected = r.genre === k;
@@ -169,6 +199,9 @@ export function SettingsSheet() {
                         styles.chip,
                         {
                           backgroundColor: selected ? theme.ink : theme.chipBg,
+                          borderRadius: theme.radiusCard,
+                          borderWidth: theme.borderWidth,
+                          borderColor: selected ? theme.ink : theme.borderColor,
                           transform: [{ scale: pressed ? 0.96 : 1 }],
                         },
                       ]}
@@ -176,7 +209,11 @@ export function SettingsSheet() {
                       <Text
                         style={[
                           styles.chipText,
-                          { color: selected ? theme.paper : theme.ink, fontWeight: selected ? '600' : '500' },
+                          {
+                            color: selected ? theme.paper : theme.ink,
+                            fontWeight: selected ? '600' : '500',
+                            fontFamily: theme.fontMeta,
+                          },
                         ]}
                       >
                         {genreName(t, k)}
@@ -187,9 +224,11 @@ export function SettingsSheet() {
               </View>
             </View>
 
-            {/* 5 Globe Themes */}
+            {/* 4 Themes */}
             <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('settings-theme-heading')}</Text>
+              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
+                {t('settings-theme-heading')}
+              </Text>
               <View style={styles.themeGrid}>
                 {THEME_KEYS.map((k) => {
                   const active = r.globeTheme === k;
@@ -203,19 +242,24 @@ export function SettingsSheet() {
                         styles.themeCard,
                         {
                           backgroundColor: active ? theme.chipBg : theme.panel,
-                          borderColor: active ? theme.brand : 'transparent',
+                          borderRadius: theme.radiusCard,
+                          borderColor: active ? theme.brand : theme.borderColor,
                           transform: [{ scale: pressed ? 0.97 : 1 }],
                         },
                       ]}
                     >
                       <View style={styles.themeCardTop}>
-                        <View style={[styles.glyphBox, { backgroundColor: theme.paper }]}>
+                        <View style={[styles.glyphBox, { backgroundColor: theme.paper, borderRadius: Math.max(3, theme.radiusCard - 6) }]}>
                           <ThemeGlyph kind={k} active={active} theme={theme} />
                         </View>
                         {active ? <View style={[styles.activeDot, { backgroundColor: theme.brand }]} /> : null}
                       </View>
-                      <Text style={[styles.cardTitle, { color: theme.ink }]}>{themeName(t, k)}</Text>
-                      <Text style={[styles.cardSub, { color: theme.muted }]}>{themeSub(t, k)}</Text>
+                      <Text style={[styles.cardTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                        {themeName(t, k)}
+                      </Text>
+                      <Text style={[styles.cardSub, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                        {themeSub(t, k)}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -224,30 +268,45 @@ export function SettingsSheet() {
 
             {/* Experience Preferences */}
             <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-prefs')}</Text>
+              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
+                {t('sheet-prefs')}
+              </Text>
               <Pressable
                 onPress={r.toggleCuratedMode}
                 accessibilityRole="switch"
                 accessibilityState={{ checked: r.curatedMode }}
                 style={({ pressed }) => [
                   styles.switchRow,
-                  { backgroundColor: theme.panel, transform: [{ scale: pressed ? 0.98 : 1 }] },
+                  {
+                    backgroundColor: theme.panel,
+                    borderRadius: theme.radiusCard,
+                    borderWidth: theme.borderWidth,
+                    borderColor: theme.borderColor,
+                    transform: [{ scale: pressed ? 0.98 : 1 }],
+                  },
                 ]}
               >
                 <View style={styles.switchTextCol}>
-                  <Text style={[styles.cardTitle, { color: theme.ink }]}>{t('pref-curated-title')}</Text>
-                  <Text style={[styles.cardSub, { color: theme.muted }]}>{t('pref-curated-sub')}</Text>
+                  <Text style={[styles.cardTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                    {t('pref-curated-title')}
+                  </Text>
+                  <Text style={[styles.cardSub, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                    {t('pref-curated-sub')}
+                  </Text>
                 </View>
                 <View
                   style={[
                     styles.switchBadge,
-                    { backgroundColor: r.curatedMode ? theme.ink : theme.chipBg },
+                    {
+                      backgroundColor: r.curatedMode ? theme.ink : theme.chipBg,
+                      borderRadius: theme.radiusCard,
+                    },
                   ]}
                 >
                   <Text
                     style={[
                       styles.switchBadgeText,
-                      { color: r.curatedMode ? theme.paper : theme.muted },
+                      { color: r.curatedMode ? theme.paper : theme.muted, fontFamily: theme.fontMeta },
                     ]}
                   >
                     {r.curatedMode ? t('pref-on') : t('pref-off')}
@@ -260,23 +319,36 @@ export function SettingsSheet() {
                 accessibilityState={{ checked: r.tuningStatic }}
                 style={({ pressed }) => [
                   styles.switchRow,
-                  { backgroundColor: theme.panel, transform: [{ scale: pressed ? 0.98 : 1 }] },
+                  {
+                    backgroundColor: theme.panel,
+                    borderRadius: theme.radiusCard,
+                    borderWidth: theme.borderWidth,
+                    borderColor: theme.borderColor,
+                    transform: [{ scale: pressed ? 0.98 : 1 }],
+                  },
                 ]}
               >
                 <View style={styles.switchTextCol}>
-                  <Text style={[styles.cardTitle, { color: theme.ink }]}>{t('pref-static-title')}</Text>
-                  <Text style={[styles.cardSub, { color: theme.muted }]}>{t('pref-static-sub')}</Text>
+                  <Text style={[styles.cardTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                    {t('pref-static-title')}
+                  </Text>
+                  <Text style={[styles.cardSub, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                    {t('pref-static-sub')}
+                  </Text>
                 </View>
                 <View
                   style={[
                     styles.switchBadge,
-                    { backgroundColor: r.tuningStatic ? theme.ink : theme.chipBg },
+                    {
+                      backgroundColor: r.tuningStatic ? theme.ink : theme.chipBg,
+                      borderRadius: theme.radiusCard,
+                    },
                   ]}
                 >
                   <Text
                     style={[
                       styles.switchBadgeText,
-                      { color: r.tuningStatic ? theme.paper : theme.muted },
+                      { color: r.tuningStatic ? theme.paper : theme.muted, fontFamily: theme.fontMeta },
                     ]}
                   >
                     {r.tuningStatic ? t('pref-on') : t('pref-off')}
@@ -288,9 +360,11 @@ export function SettingsSheet() {
             {/* Sleep Timer */}
             <View style={styles.section}>
               <View style={styles.sleepHeaderRow}>
-                <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sleep-title')}</Text>
+                <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
+                  {t('sleep-title')}
+                </Text>
                 {sleepActive ? (
-                  <Text style={[styles.sleepCountdown, { color: theme.brandDeep }]}>
+                  <Text style={[styles.sleepCountdown, { color: theme.brandDeep, fontFamily: theme.fontMeta }]}>
                     {formatCountdown(r.sleepRemainingMs)}
                   </Text>
                 ) : null}
@@ -310,6 +384,9 @@ export function SettingsSheet() {
                         styles.chip,
                         {
                           backgroundColor: selected ? theme.ink : theme.chipBg,
+                          borderRadius: theme.radiusCard,
+                          borderWidth: theme.borderWidth,
+                          borderColor: selected ? theme.ink : theme.borderColor,
                           transform: [{ scale: pressed ? 0.96 : 1 }],
                         },
                       ]}
@@ -317,7 +394,11 @@ export function SettingsSheet() {
                       <Text
                         style={[
                           styles.chipText,
-                          { color: selected ? theme.paper : theme.ink, fontWeight: selected ? '600' : '500' },
+                          {
+                            color: selected ? theme.paper : theme.ink,
+                            fontWeight: selected ? '600' : '500',
+                            fontFamily: theme.fontMeta,
+                          },
                         ]}
                       >
                         {opt === null ? t('sleep-off') : t('sleep-minutes', { n: String(opt) })}
