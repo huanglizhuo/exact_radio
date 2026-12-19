@@ -31,12 +31,18 @@ export function ShuffleIcon({ color, size = 21 }: { color: string; size?: number
   );
 }
 
-export function SettingsIcon({ theme }: { theme: Palette }) {
+export function SettingsIcon({ theme, size = 21 }: { theme: Palette; size?: number }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24">
-      <Path d="M4 8h16M4 16h16" stroke={theme.ink} strokeWidth={1.8} strokeLinecap="round" />
-      <Circle cx={9} cy={8} r={2.4} fill={theme.glassControl} stroke={theme.ink} strokeWidth={1.8} />
-      <Circle cx={15} cy={16} r={2.4} fill={theme.glassControl} stroke={theme.ink} strokeWidth={1.8} />
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={3.1} fill="none" stroke={theme.ink} strokeWidth={1.8} />
+      <Path
+        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1.03 1.51 1H21a2 2 0 1 1 0 4h-.09c-.72-.03-1.25.4-1.51 1z"
+        fill="none"
+        stroke={theme.ink}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
@@ -66,10 +72,9 @@ export function AlertIcon({ color, size = 16 }: { color: string; size?: number }
 export function RadioTabIcon({ color, size = 22 }: { color: string; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Rect x={3} y={8} width={18} height={12} rx={3} fill="none" stroke={color} strokeWidth={1.9} />
-      <Path d="M7 8l9-4" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
-      <Circle cx={9} cy={14} r={2.8} fill="none" stroke={color} strokeWidth={1.8} />
-      <Path d="M15 12.5h3M15 15.5h3" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Circle cx={12} cy={12} r={2.2} fill={color} />
+      <Path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
+      <Path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
     </Svg>
   );
 }

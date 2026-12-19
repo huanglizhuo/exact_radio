@@ -17,9 +17,9 @@ function Shell() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper }]}>
-      <StatusBar style={theme.dark ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
 
-      {/* Panels kept mounted so the globe canvas / audio state stays alive */}
+      {/* Panels kept mounted so the globe canvas & audio state stay alive */}
       <View style={[styles.panel, r.tab !== 'radio' && styles.hidden]}>
         <RadioScreen />
       </View>
@@ -31,7 +31,7 @@ function Shell() {
       {r.toast && !r.settingsOpen ? (
         <View
           pointerEvents="box-none"
-          style={[styles.toastWrap, { top: insets.top + 74 }]}
+          style={[styles.toastWrap, { top: insets.top + 60 }]}
         >
           {r.toast.action ? (
             <Pressable
@@ -59,52 +59,41 @@ function Shell() {
         </View>
       ) : null}
 
-      {/* Floating Glass Pill Tab Bar */}
-      {!r.settingsOpen ? (
-        <View
-          pointerEvents="box-none"
-          style={[styles.tabBarWrap, { bottom: Math.max(10, insets.bottom) }]}
-        >
-          <View
-            accessibilityRole="tablist"
-            style={[
-              styles.tabBar,
-              {
-                backgroundColor: theme.tabTint,
-                borderColor: theme.cardBorder,
-                shadowColor: theme.dark ? '#020C18' : '#124062',
-              },
-            ]}
-          >
-            {(['radio', 'library'] as const).map((tabKey) => {
-              const active = r.tab === tabKey;
-              const iconColor = active ? theme.navAccent : theme.tabInactive;
-              return (
-                <Pressable
-                  key={tabKey}
-                  onPress={() => r.setTab(tabKey)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  style={({ pressed }) => [
-                    styles.tabItem,
-                    active && { backgroundColor: theme.chipBg },
-                    { transform: [{ scale: pressed ? 0.96 : 1 }] },
-                  ]}
-                >
-                  {tabKey === 'radio' ? (
-                    <RadioTabIcon color={iconColor} size={22} />
-                  ) : (
-                    <BookTabIcon color={iconColor} size={22} />
-                  )}
-                  <Text style={[styles.tabLabel, { color: active ? theme.ink : theme.tabInactive }]}>
-                    {tabKey === 'radio' ? t('tab-radio') : t('tab-library')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
+      {/* Flush Docked 2-Tab Bottom Bar */}
+      <View
+        accessibilityRole="tablist"
+        style={[
+          styles.tabBar,
+          {
+            backgroundColor: theme.paper,
+            borderTopColor: theme.hairline,
+            paddingBottom: Math.max(8, insets.bottom),
+          },
+        ]}
+      >
+        {(['radio', 'library'] as const).map((tabKey) => {
+          const active = r.tab === tabKey;
+          const color = active ? theme.navAccent : theme.tabInactive;
+          return (
+            <Pressable
+              key={tabKey}
+              onPress={() => r.setTab(tabKey)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              style={({ pressed }) => [styles.tabItem, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              {tabKey === 'radio' ? (
+                <RadioTabIcon color={color} size={22} />
+              ) : (
+                <BookTabIcon color={color} size={22} />
+              )}
+              <Text style={[styles.tabLabel, { color }]}>
+                {tabKey === 'radio' ? t('tab-radio') : t('tab-library')}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <SettingsSheet />
     </View>
@@ -128,6 +117,7 @@ const styles = StyleSheet.create({
   },
   panel: {
     flex: 1,
+    minHeight: 0,
   },
   hidden: {
     display: 'none',
@@ -156,31 +146,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  tabBarWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 10,
-  },
   tabBar: {
-    width: 206,
-    height: 58,
-    padding: 4,
-    borderRadius: 29,
-    borderWidth: 1,
     flexDirection: 'row',
-    shadowOpacity: 0.14,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 20,
-    elevation: 6,
+    width: '100%',
+    borderTopWidth: 1,
+    paddingTop: 8,
   },
   tabItem: {
     flex: 1,
-    borderRadius: 25,
+    minHeight: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 3,
   },
   tabLabel: {
     fontSize: 11.5,

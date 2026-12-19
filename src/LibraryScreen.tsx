@@ -64,7 +64,7 @@ export function LibraryScreen() {
   const currentId = current?.id ?? '';
   const now = useMemo(() => Date.now(), [r.footprint.recent]);
 
-  const listBottomPad = (wide ? 92 : 82) + Math.max(8, insets.bottom);
+  const listBottomPad = 24;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
