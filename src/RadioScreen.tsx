@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Easing,
-  Modal,
   Platform,
   Pressable,
   Share,
@@ -16,8 +15,6 @@ import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, Shuffle
 import { estimateLocalTime, stationLongitude } from './radio';
 import { useRadio } from './store';
 import { useTheme } from './theme';
-
-const SLEEP_OPTIONS = [null, 15, 30, 45, 60] as const;
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -97,7 +94,6 @@ export function RadioScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t, wide, current } = r;
-  const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
 
   const localTime = (() => {
     if (!current) return '';
@@ -178,23 +174,22 @@ export function RadioScreen() {
         </Pressable>
 
         <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => setSleepMenuOpen(true)}
-            accessibilityLabel={t('sleep-aria')}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              sleepActive ? styles.sleepPill : styles.iconBtn,
-              sleepActive && { backgroundColor: theme.chipBg },
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <TimerIcon color={sleepActive ? theme.brandDeep : theme.ink} size={20} />
-            {sleepActive ? (
+          {sleepActive ? (
+            <Pressable
+              onPress={r.openSettings}
+              accessibilityLabel={t('sleep-aria')}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.sleepPill,
+                { backgroundColor: theme.chipBg, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <TimerIcon color={theme.brandDeep} size={17} />
               <Text style={[styles.sleepText, { color: theme.brandDeep }]}>
                 {formatCountdown(r.sleepRemainingMs)}
               </Text>
-            ) : null}
-          </Pressable>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={r.openSettings}
             accessibilityLabel={t('settings-aria')}
@@ -414,60 +409,6 @@ export function RadioScreen() {
           ) : null}
         </View>
       </View>
-
-      {/* Sleep Timer Picker Modal */}
-      {sleepMenuOpen ? (
-        <Modal
-          visible={sleepMenuOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setSleepMenuOpen(false)}
-        >
-          <View style={[styles.sleepBackdrop, { backgroundColor: theme.scrim }]}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setSleepMenuOpen(false)} />
-            <View style={[styles.sleepModal, { backgroundColor: theme.paper }]}>
-              <Text style={[styles.sleepModalTitle, { color: theme.ink }]}>{t('sleep-title')}</Text>
-              <View style={styles.sleepOptions}>
-                {SLEEP_OPTIONS.map((opt) => {
-                  const selected =
-                    opt === null
-                      ? r.sleepEndsAt === null
-                      : r.sleepEndsAt !== null &&
-                        Math.abs(r.sleepRemainingMs - opt * 60_000) < 60_000;
-                  return (
-                    <Pressable
-                      key={opt === null ? 'off' : String(opt)}
-                      onPress={() => {
-                        r.setSleepTimer(opt);
-                        setSleepMenuOpen(false);
-                      }}
-                      style={({ pressed }) => [
-                        styles.sleepOptionBtn,
-                        {
-                          backgroundColor: selected ? theme.ink : theme.chipBg,
-                          transform: [{ scale: pressed ? 0.97 : 1 }],
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.sleepOptionText,
-                          { color: selected ? theme.paper : theme.ink },
-                        ]}
-                      >
-                        {opt === null ? t('sleep-off') : t('sleep-minutes', { n: String(opt) })}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Pressable onPress={() => setSleepMenuOpen(false)} style={styles.sleepCloseBtn}>
-                <Text style={[styles.sleepCloseText, { color: theme.muted }]}>{t('sleep-done')}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
-      ) : null}
     </View>
   );
 }
@@ -734,50 +675,5 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     minWidth: 36,
     textAlign: 'right',
-  },
-  sleepBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  sleepModal: {
-    width: '100%',
-    maxWidth: 320,
-    borderRadius: 24,
-    padding: 22,
-    gap: 14,
-  },
-  sleepModalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  sleepOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  sleepOptionBtn: {
-    minWidth: 82,
-    minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sleepOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  sleepCloseBtn: {
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sleepCloseText: {
-    fontSize: 14,
-    fontWeight: '500',
   },
 });

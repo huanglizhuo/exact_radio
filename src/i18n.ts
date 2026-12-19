@@ -41,7 +41,7 @@ export type TFunc = ReturnType<typeof createTranslator>;
 
 export const REGION_KEYS = ['all', 'asia', 'europe', 'africa', 'americas', 'oceania', 'antarctica'] as const;
 export const GENRE_KEYS = ['all', 'pop', 'jazz', 'classical', 'rock', 'electronic', 'news', 'folk'] as const;
-export const THEME_KEYS = ['jewel', 'soyuz', 'field', 'pure', 'matrix'] as const;
+export const THEME_KEYS = ['jewel', 'soyuz', 'field', 'matrix'] as const;
 export const MOOD_KEYS = ['night', 'sunset', 'focus'] as const;
 
 export function moodName(t: TFunc, k: string): string {
@@ -82,7 +82,6 @@ export function themeName(t: TFunc, k: string): string {
     case 'matrix': return t('theme-matrix-name');
     case 'soyuz': return t('theme-soyuz-name');
     case 'field': return t('theme-field-name');
-    case 'pure': return t('theme-pure-name');
     default: return t('theme-jewel-name');
   }
 }
@@ -92,7 +91,6 @@ export function themeSub(t: TFunc, k: string): string {
     case 'matrix': return t('theme-matrix-sub');
     case 'soyuz': return t('theme-soyuz-sub');
     case 'field': return t('theme-field-sub');
-    case 'pure': return t('theme-pure-sub');
     default: return t('theme-jewel-sub');
   }
 }

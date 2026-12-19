@@ -98,7 +98,7 @@ export function GlobeView(props: GlobeViewProps) {
       const x = (e.clientX - rect.left) / rect.width;
       const y = (e.clientY - rect.top) / rect.height;
       const axis =
-        p.theme === 'pure' || p.theme === 'matrix'
+        p.theme === 'matrix'
           ? 'both'
           : y <= 0.15 && x >= 0.14 && x <= 0.86
           ? 'x'

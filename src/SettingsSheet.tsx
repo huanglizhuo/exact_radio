@@ -15,6 +15,14 @@ import { useRadio } from './store';
 import { useTheme } from './theme';
 
 const PRIVACY_URL = 'https://radio.clothpath.com/privacy/';
+const SLEEP_OPTIONS = [null, 15, 30, 45, 60] as const;
+
+function formatCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
 
 export function SettingsSheet() {
   const r = useRadio();
@@ -23,6 +31,8 @@ export function SettingsSheet() {
   const { t, wide } = r;
 
   if (!r.settingsOpen) return null;
+
+  const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
 
   return (
     <Modal
@@ -275,6 +285,49 @@ export function SettingsSheet() {
               </Pressable>
             </View>
 
+            {/* Sleep Timer */}
+            <View style={styles.section}>
+              <View style={styles.sleepHeaderRow}>
+                <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sleep-title')}</Text>
+                {sleepActive ? (
+                  <Text style={[styles.sleepCountdown, { color: theme.brandDeep }]}>
+                    {formatCountdown(r.sleepRemainingMs)}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.chipRow}>
+                {SLEEP_OPTIONS.map((opt) => {
+                  const selected =
+                    opt === null
+                      ? !sleepActive
+                      : sleepActive && Math.abs(r.sleepRemainingMs - opt * 60_000) < 60_000;
+                  return (
+                    <Pressable
+                      key={opt === null ? 'off' : String(opt)}
+                      onPress={() => r.setSleepTimer(opt)}
+                      accessibilityState={{ selected }}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        {
+                          backgroundColor: selected ? theme.ink : theme.chipBg,
+                          transform: [{ scale: pressed ? 0.96 : 1 }],
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: selected ? theme.paper : theme.ink, fontWeight: selected ? '600' : '500' },
+                        ]}
+                      >
+                        {opt === null ? t('sleep-off') : t('sleep-minutes', { n: String(opt) })}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
             {/* Privacy Policy Link */}
             <Pressable
               onPress={() => Linking.openURL(PRIVACY_URL).catch(() => undefined)}
@@ -430,6 +483,16 @@ const styles = StyleSheet.create({
   switchBadgeText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  sleepHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sleepCountdown: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   privacyLink: {
     minHeight: 44,

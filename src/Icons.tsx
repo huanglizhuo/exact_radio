@@ -143,7 +143,7 @@ export function ThemeGlyph({ kind, active, theme }: { kind: string; active: bool
           <Circle cx={14} cy={14} r={11} fill="#072116" />
           <Path d="M8 10v3m0 2v3m4-11v5m0 2v5m4-11v3m0 2v7m4-10v5" stroke="#78e99b" strokeWidth={1.6} />
         </>
-      ) : kind === 'field' ? (
+      ) : (
         <>
           <Circle
             cx={14}
@@ -156,8 +156,6 @@ export function ThemeGlyph({ kind, active, theme }: { kind: string; active: bool
           />
           <Circle cx={14} cy={14} r={7.2} fill="none" stroke={ring} strokeWidth={1.5} />
         </>
-      ) : (
-        <Circle cx={14} cy={14} r={8.2} fill="none" stroke={ring} strokeWidth={1.5} />
       )}
     </Svg>
   );

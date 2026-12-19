@@ -2,10 +2,11 @@ import type { Ctx2D } from './types';
 
 const rad = Math.PI / 180;
 
-export type GlobeTheme = 'jewel' | 'soyuz' | 'field' | 'pure' | 'matrix';
+export const GLOBE_THEMES = ['jewel', 'soyuz', 'field', 'matrix'] as const;
+export type GlobeTheme = (typeof GLOBE_THEMES)[number];
 
 export function resolveGlobeTheme(value?: unknown): GlobeTheme {
-  return value === 'jewel' || value === 'field' || value === 'pure' || value === 'matrix' ? value : 'soyuz';
+  return value === 'soyuz' || value === 'field' || value === 'matrix' ? value : 'jewel';
 }
 
 export interface GlobeLayout {

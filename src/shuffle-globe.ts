@@ -417,7 +417,7 @@ export function drawShuffleGlobe(
 
   // 8b. Transient coordinate pill for Pure (above globe) & Field (below globe) while dragging/aiming.
   if (navigating && width > 96) {
-    if (mode === 'pure' || mode === 'matrix') {
+    if (mode === 'matrix') {
       drawCoordPill(ctx, cx, Math.max(4, cy - r - 25), camera.latitude, camera.longitude, dark);
     } else if (mode === 'field') {
       drawCoordPill(ctx, cx, Math.min(height - 24, cy + r + 8), camera.latitude, camera.longitude, dark);

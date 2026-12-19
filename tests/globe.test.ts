@@ -93,9 +93,10 @@ for (const [cc, capital, local] of [
   });
 }
 
-test('all five globe themes resolve and render without throwing', () => {
-  expect(resolveGlobeTheme('invalid')).toBe('soyuz');
-  for (const theme of ['jewel', 'soyuz', 'field', 'pure', 'matrix'] as const) {
+test('all four globe themes resolve and render without throwing', () => {
+  expect(resolveGlobeTheme('invalid')).toBe('jewel');
+  expect(resolveGlobeTheme('pure')).toBe('jewel');
+  for (const theme of ['jewel', 'soyuz', 'field', 'matrix'] as const) {
     expect(resolveGlobeTheme(theme)).toBe(theme);
     const out = render('JP', [35.68, 139.77], { theme });
     if (theme === 'matrix') {
