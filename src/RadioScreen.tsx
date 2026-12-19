@@ -83,6 +83,101 @@ export function SignalBars({
   );
 }
 
+function formatDmsCoords(lat: number, lon: number): string {
+  const fmt = (val: number, pos: string, neg: string) => {
+    const abs = Math.abs(val);
+    const deg = Math.floor(abs);
+    const min = Math.round((abs - deg) * 60);
+    const d = min === 60 ? deg + 1 : deg;
+    const m = min === 60 ? 0 : min;
+    return `${d}°${String(m).padStart(2, '0')}'${val < 0 ? neg : pos}`;
+  };
+  return `${fmt(lat, 'N', 'S')} ${fmt(lon, 'E', 'W')}`;
+}
+
+function SoyuzToggleSwitch({
+  playing,
+  disabled,
+  dark,
+  inkColor,
+  onPress,
+  accessibilityLabel,
+}: {
+  playing: boolean;
+  disabled: boolean;
+  dark: boolean;
+  inkColor: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  const knobX = useRef(new Animated.Value(playing ? 24 : 0)).current;
+
+  useEffect(() => {
+    Animated.spring(knobX, {
+      toValue: playing ? 24 : 0,
+      speed: 24,
+      bounciness: 3,
+      useNativeDriver: true,
+    }).start();
+  }, [playing, knobX]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [
+        styles.soyuzSwitchWrap,
+        { opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
+      ]}
+    >
+      {/* Left || pause indicator */}
+      <View style={styles.soyuzIndPause}>
+        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.45 : 1 }]} />
+        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.45 : 1 }]} />
+      </View>
+
+      {/* Recessed metallic track */}
+      <View
+        style={[
+          styles.soyuzTrack,
+          {
+            backgroundColor: dark ? '#242C28' : '#7E8880',
+            borderColor: dark ? '#4B5750' : '#5E6860',
+          },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.soyuzThumb,
+            {
+              backgroundColor: dark ? '#C8D1CA' : '#D9DFD9',
+              borderColor: dark ? '#6B776F' : '#858F87',
+              transform: [{ translateX: knobX }],
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.soyuzThumbHighlight,
+              { backgroundColor: dark ? '#E8EEE9' : '#F4F7F3' },
+            ]}
+          />
+        </Animated.View>
+      </View>
+
+      {/* Right ▶ play indicator */}
+      <View
+        style={[
+          styles.soyuzIndPlay,
+          { borderLeftColor: inkColor, opacity: playing ? 1 : 0.45 },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
 function titleTag(raw: string): string {
   const s = raw.trim();
   if (!s) return '';
@@ -101,6 +196,7 @@ export function RadioScreen() {
   })();
 
   const isMatrix = theme.id === 'matrix';
+  const isSoyuz = theme.id === 'soyuz';
   const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
   const shuffleFg = theme.brandInk;
   const playFg = theme.playBorderless
@@ -175,7 +271,7 @@ export function RadioScreen() {
     <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
       {isMatrix ? <MatrixRainBg visible={r.radioVisible} still={r.reducedMotion} /> : null}
 
-      {/* Ultra-minimal Top Bar (Station Book left, Timer + Settings right) */}
+      {/* Ultra-minimal Top Bar (Station Book left, optional Soyuz title center, Timer + Settings right) */}
       <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
         <Pressable
           onPress={r.openLibrary}
@@ -185,6 +281,18 @@ export function RadioScreen() {
         >
           <BookTabIcon color={theme.ink} size={22} />
         </Pressable>
+
+        {isSoyuz ? (
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.soyuzHeaderTitle,
+              { color: theme.ink, fontFamily: theme.fontMeta },
+            ]}
+          >
+            ИМП-2 · SOYUZ GLOBUS
+          </Text>
+        ) : null}
 
         <View style={styles.headerActions}>
           {sleepActive ? (
@@ -291,18 +399,31 @@ export function RadioScreen() {
               {titleText}
             </Text>
 
-            {/* 3. Single Compact Metadata Line */}
+            {/* 3. Single Compact Metadata Line (+ DMS coords line on Soyuz) */}
             {showFaceInfo && metaLine ? (
-              <Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                style={[
-                  styles.metaLine,
-                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
-                ]}
-              >
-                {metaLine}
-              </Text>
+              <>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  style={[
+                    styles.metaLine,
+                    { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                  ]}
+                >
+                  {metaLine}
+                </Text>
+                {isSoyuz && current && current.hasCoordinates ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.soyuzCoordsLine,
+                      { color: theme.muted, fontFamily: theme.fontMeta },
+                    ]}
+                  >
+                    {formatDmsCoords(current.lat, current.lon)}
+                  </Text>
+                ) : null}
+              </>
             ) : r.scanning ? (
               <Text
                 numberOfLines={1}
@@ -421,86 +542,103 @@ export function RadioScreen() {
             </Pressable>
 
             <View style={styles.primaryCluster}>
-              <Pressable
-                onPress={r.togglePlay}
-                disabled={r.scanning}
-                accessibilityLabel={r.wantPlay ? t('pause-aria') : t('play-aria')}
-                style={({ pressed }) => [
-                  styles.playBtn,
-                  {
-                    backgroundColor: playBg,
-                    borderRadius: theme.radiusPlay,
-                    borderWidth: theme.playBorderless
-                      ? 0
-                      : theme.playOutline
-                      ? 1.5
-                      : theme.borderWidth,
-                    borderColor: theme.playBorderless
-                      ? 'transparent'
-                      : theme.playOutline
-                      ? theme.ink
-                      : theme.borderColor,
-                    opacity: r.scanning ? 0.5 : 1,
-                    transform: [{ scale: pressed ? 0.92 : 1 }],
-                  },
-                ]}
-              >
-                {r.wantPlay && !r.scanning ? (
-                  <View style={styles.pauseBars}>
+              {isSoyuz ? (
+                <SoyuzToggleSwitch
+                  playing={r.wantPlay && !r.scanning}
+                  disabled={r.scanning}
+                  dark={theme.dark}
+                  inkColor={theme.ink}
+                  onPress={r.togglePlay}
+                  accessibilityLabel={r.wantPlay ? t('pause-aria') : t('play-aria')}
+                />
+              ) : (
+                <Pressable
+                  onPress={r.togglePlay}
+                  disabled={r.scanning}
+                  accessibilityLabel={r.wantPlay ? t('pause-aria') : t('play-aria')}
+                  style={({ pressed }) => [
+                    styles.playBtn,
+                    {
+                      backgroundColor: playBg,
+                      borderRadius: theme.radiusPlay,
+                      borderWidth: theme.playBorderless
+                        ? 0
+                        : theme.playOutline
+                        ? 1.5
+                        : theme.borderWidth,
+                      borderColor: theme.playBorderless
+                        ? 'transparent'
+                        : theme.playOutline
+                        ? theme.ink
+                        : theme.borderColor,
+                      opacity: r.scanning ? 0.5 : 1,
+                      transform: [{ scale: pressed ? 0.92 : 1 }],
+                    },
+                  ]}
+                >
+                  {r.wantPlay && !r.scanning ? (
+                    <View style={styles.pauseBars}>
+                      <View
+                        style={[
+                          styles.pauseBar,
+                          { backgroundColor: playFg },
+                          theme.playBorderless && styles.matrixPauseBar,
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.pauseBar,
+                          { backgroundColor: playFg },
+                          theme.playBorderless && styles.matrixPauseBar,
+                        ]}
+                      />
+                    </View>
+                  ) : (
                     <View
                       style={[
-                        styles.pauseBar,
-                        { backgroundColor: playFg },
-                        theme.playBorderless && styles.matrixPauseBar,
+                        styles.playTriangle,
+                        theme.playBorderless && styles.matrixPlayTriangle,
+                        {
+                          borderLeftColor:
+                            r.scanning && !theme.playOutline && !theme.playBorderless
+                              ? theme.ink
+                              : playFg,
+                          opacity: r.scanning ? 0.45 : 1,
+                        },
                       ]}
                     />
-                    <View
-                      style={[
-                        styles.pauseBar,
-                        { backgroundColor: playFg },
-                        theme.playBorderless && styles.matrixPauseBar,
-                      ]}
-                    />
-                  </View>
-                ) : (
-                  <View
-                    style={[
-                      styles.playTriangle,
-                      theme.playBorderless && styles.matrixPlayTriangle,
-                      {
-                        borderLeftColor:
-                          r.scanning && !theme.playOutline && !theme.playBorderless
-                            ? theme.ink
-                            : playFg,
-                        opacity: r.scanning ? 0.45 : 1,
-                      },
-                    ]}
-                  />
-                )}
-              </Pressable>
+                  )}
+                </Pressable>
+              )}
 
               <Pressable
                 onPress={r.tune}
                 disabled={r.shuffleLocked}
                 accessibilityLabel={t('shuffle-aria')}
                 style={({ pressed }) => [
-                  styles.shufflePill,
+                  isSoyuz ? styles.soyuzShuffleBtn : styles.shufflePill,
                   {
                     backgroundColor: theme.brand,
                     borderRadius: theme.radiusButton,
-                    borderWidth: isMatrix ? 0 : theme.borderWidth,
-                    borderColor: isMatrix ? 'transparent' : theme.borderWidth > 0 ? theme.brandDeep : 'transparent',
+                    borderWidth: isMatrix ? 0 : isSoyuz ? 1 : theme.borderWidth,
+                    borderColor: isMatrix
+                      ? 'transparent'
+                      : isSoyuz
+                      ? '#B8742E'
+                      : theme.borderWidth > 0
+                      ? theme.brandDeep
+                      : 'transparent',
                     opacity: r.shuffleLocked ? 0.65 : 1,
                     transform: [{ scale: pressed ? 0.96 : 1 }],
                   },
                   isMatrix && styles.matrixShuffleGlow,
                 ]}
               >
-                <ShuffleIcon color={shuffleFg} size={19} />
+                <ShuffleIcon color={shuffleFg} size={isSoyuz ? 16 : 19} />
                 <Text
                   style={[
-                    styles.shufflePillText,
-                    { color: shuffleFg, fontFamily: theme.fontTitle },
+                    isSoyuz ? styles.soyuzShuffleText : styles.shufflePillText,
+                    { color: shuffleFg, fontFamily: isSoyuz ? theme.fontMeta : theme.fontTitle },
                   ]}
                 >
                   {r.shuffleLocked ? t('shuffle-busy') : t('shuffle')}
@@ -835,5 +973,88 @@ const styles = StyleSheet.create({
     width: 5.5,
     height: 20,
     borderRadius: 1.5,
+  },
+  soyuzHeaderTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+  },
+  soyuzCoordsLine: {
+    fontSize: 11.5,
+    letterSpacing: 0.6,
+    fontVariant: ['tabular-nums'],
+    opacity: 0.85,
+  },
+  soyuzSwitchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 40,
+  },
+  soyuzIndPause: {
+    flexDirection: 'row',
+    gap: 2.5,
+    alignItems: 'center',
+  },
+  soyuzIndBar: {
+    width: 2.5,
+    height: 11,
+    borderRadius: 1,
+  },
+  soyuzIndPlay: {
+    width: 0,
+    height: 0,
+    borderTopWidth: 5.5,
+    borderBottomWidth: 5.5,
+    borderLeftWidth: 9,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+  },
+  soyuzTrack: {
+    width: 58,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  soyuzThumb: {
+    width: 26,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.28,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  soyuzThumbHighlight: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    opacity: 0.65,
+    marginTop: -4,
+  },
+  soyuzShuffleBtn: {
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    shadowColor: '#000000',
+    shadowOpacity: 0.14,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  soyuzShuffleText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
 });

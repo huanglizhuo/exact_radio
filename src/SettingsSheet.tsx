@@ -25,7 +25,7 @@ function formatCountdown(ms: number): string {
 
 export function SettingsSheet() {
   const r = useRadio();
-  const { theme, t, wide } = r;
+  const { uiTheme: theme, t, wide } = r;
   const insets = useSafeAreaInsets();
 
   if (!r.settingsOpen) return null;

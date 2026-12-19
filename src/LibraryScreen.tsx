@@ -27,7 +27,7 @@ function StationRowContent({
   live: boolean;
   still: boolean;
 }) {
-  const { theme } = useRadio();
+  const { uiTheme: theme } = useRadio();
   return (
     <View style={styles.stationDetails}>
       <View
@@ -75,7 +75,7 @@ function StationRowContent({
 
 export function LibraryScreen() {
   const r = useRadio();
-  const { theme, t, wide, current } = r;
+  const { uiTheme: theme, t, wide, current } = r;
   const insets = useSafeAreaInsets();
   const showingHistory = r.bookTab === 'history';
   const currentId = current?.id ?? '';

@@ -123,8 +123,12 @@ test('getTheme returns distinct palettes for all 4 themes and keeps matrix alway
   expect(jewelLight.playOutline).toBe(false);
 
   expect(soyuzLight.dark).toBe(false);
-  expect(soyuzLight.radiusPlay).toBe(10);
-  expect(soyuzLight.borderWidth).toBe(1.5);
+  expect(soyuzLight.paper).toBe('#EFF1EC');
+  expect(soyuzLight.brand).toBe('#E6994A');
+  expect(soyuzLight.brandInk).toBe('#1F2421');
+  expect(soyuzLight.radiusPlay).toBe(18);
+  expect(soyuzLight.radiusButton).toBe(6);
+  expect(soyuzLight.borderWidth).toBe(1);
   expect(soyuzLight.paper).not.toBe(jewelLight.paper);
 
   expect(fieldLight.dark).toBe(false);

@@ -35,6 +35,7 @@ export interface ToastState {
 export interface RadioContextValue {
   // Environment
   theme: Palette;
+  uiTheme: Palette;
   isZh: boolean;
   t: TFunc;
   wide: boolean;
@@ -181,6 +182,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const [tuningStatic, setTuningStatic] = useState(true);
   const [globeTheme, setGlobeTheme] = useState<string>(resolveGlobeTheme());
   const theme = useMemo(() => getTheme(globeTheme, scheme), [globeTheme, scheme]);
+  const uiTheme = useMemo(() => getTheme('jewel', scheme), [scheme]);
   const [curatedMode, setCuratedMode] = useState(true);
   const [mood, setMood] = useState<MoodPreset>('');
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
@@ -1187,6 +1189,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
 
   const value: RadioContextValue = {
     theme,
+    uiTheme,
     isZh,
     t,
     wide,

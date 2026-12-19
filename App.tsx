@@ -10,7 +10,7 @@ import { RadioProvider, useRadio } from './src/store';
 
 function Shell() {
   const r = useRadio();
-  const { theme, t } = r;
+  const { theme, uiTheme, t } = r;
   const insets = useSafeAreaInsets();
 
   return (
@@ -31,18 +31,18 @@ function Shell() {
               style={({ pressed }) => [
                 styles.toastCard,
                 {
-                  backgroundColor: theme.toastDark,
-                  borderColor: theme.toastBorder,
-                  borderWidth: Math.max(1, theme.borderWidth),
-                  borderRadius: theme.radiusCard,
+                  backgroundColor: uiTheme.toastDark,
+                  borderColor: uiTheme.toastBorder,
+                  borderWidth: 1.5,
+                  borderRadius: uiTheme.radiusCard,
                   transform: [{ scale: pressed ? 0.97 : 1 }],
                 },
               ]}
             >
-              <Text style={[styles.toastText, { color: theme.iconCream, fontFamily: theme.fontMeta }]}>
+              <Text style={[styles.toastText, { color: uiTheme.iconCream }]}>
                 {r.toast.text}
               </Text>
-              <Text style={[styles.toastAct, { color: theme.iconCream, fontFamily: theme.fontMeta }]}>
+              <Text style={[styles.toastAct, { color: uiTheme.iconCream }]}>
                 {r.toast.action === 'filters' ? t('toast-change-filters') : t('retry')}
               </Text>
             </Pressable>
@@ -51,14 +51,12 @@ function Shell() {
               style={[
                 styles.toastCard,
                 {
-                  backgroundColor: theme.toastDark,
-                  borderColor: theme.toastBorder,
-                  borderWidth: theme.borderWidth,
-                  borderRadius: theme.radiusCard,
+                  backgroundColor: uiTheme.toastDark,
+                  borderRadius: uiTheme.radiusCard,
                 },
               ]}
             >
-              <Text style={[styles.toastText, { color: theme.iconCream, fontFamily: theme.fontMeta }]}>
+              <Text style={[styles.toastText, { color: uiTheme.iconCream }]}>
                 {r.toast.text}
               </Text>
             </View>
