@@ -131,7 +131,7 @@ export function GlobeView({
         showsVerticalScrollIndicator={false}
         overScrollMode="never"
         javaScriptEnabled
-        style={[styles.webview, { backgroundColor: bgColor ?? (dark ? '#0D151D' : '#FAFBFD') }]}
+        style={styles.webview}
         containerStyle={styles.webview}
       />
     </View>
