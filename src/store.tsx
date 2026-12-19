@@ -19,7 +19,6 @@ import { useAudio } from './useAudio';
 import { resolveGlobeTheme } from './globe-chrome';
 import type { Footprint, MoodPreset, Station } from './types';
 
-export type TabId = 'radio' | 'library';
 export type BookTab = 'favorites' | 'history';
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'reconnecting' | 'failed';
 
@@ -39,10 +38,11 @@ export interface RadioContextValue {
   wide: boolean;
   reducedMotion: boolean;
   utcOffset: number;
-  // Navigation
-  tab: TabId;
+  // Navigation / sheets
+  libraryOpen: boolean;
+  openLibrary: () => void;
+  closeLibrary: () => void;
   bookTab: BookTab;
-  setTab: (tab: TabId) => void;
   setBookTab: (tab: BookTab) => void;
   goRadioAndTune: () => void;
   // Settings modal
@@ -165,7 +165,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Navigation & UI
-  const [tab, setTabState] = useState<TabId>('radio');
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [bookTab, setBookTab] = useState<BookTab>('favorites');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showCountries, setShowCountries] = useState(false);
@@ -387,7 +387,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const shuffleLocked = tuning || (autoPending && !aimMode);
   const favoriteDisabled = !showStation || savingFavorite;
   const isFav = showStation && favorites.some((f) => f.id === currentId);
-  const radioVisible = tab === 'radio' && appActive && !settingsOpen;
+  const radioVisible = appActive && !settingsOpen && !libraryOpen;
   const globeSearching = (tuning || autoPending) && !aimMode;
   const aimControls = aimMode && scanning && (aimEmpty || aimAttempt >= 2 || aimNearby);
   const curStream = current
@@ -885,6 +885,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setNamedPlayback(true);
       silentRetriesRef.current = 0;
       setAutoLeft(0);
+      setLibraryOpen(false);
       startStation(s, []);
     },
     [clearAim, startStation],
@@ -938,7 +939,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       }
     } else if (toast.action === 'filters') {
       clearToast();
-      setTabState('radio');
+      setLibraryOpen(false);
       setSettingsOpen(true);
     }
   }, [toast, clearToast, runAimSweep, tune]);
@@ -1065,16 +1066,17 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     });
   }, [volume]);
 
-  const setTab = useCallback(
-    (next: TabId) => {
-      setTabState(next);
-      if (next === 'library') refreshFootprint(historyCountry);
-    },
-    [refreshFootprint, historyCountry],
-  );
+  const openLibrary = useCallback(() => {
+    setLibraryOpen(true);
+    refreshFootprint(historyCountry);
+  }, [refreshFootprint, historyCountry]);
+
+  const closeLibrary = useCallback(() => {
+    setLibraryOpen(false);
+  }, []);
 
   const goRadioAndTune = useCallback(() => {
-    setTabState('radio');
+    setLibraryOpen(false);
     tune();
   }, [tune]);
 
@@ -1097,14 +1099,15 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     [refreshFootprint],
   );
 
-  // Web keyboard shortcuts: Space play/pause, ArrowRight shuffle, Escape close settings
+  // Web keyboard shortcuts: Space play/pause, ArrowRight shuffle, Escape close sheets
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen) {
+      if (settingsOpen || libraryOpen) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setSettingsOpen(false);
+          if (settingsOpen) setSettingsOpen(false);
+          if (libraryOpen) setLibraryOpen(false);
         }
         return;
       }
@@ -1121,7 +1124,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, togglePlay, tune]);
+  }, [settingsOpen, libraryOpen, togglePlay, tune]);
 
   // Audio callbacks
   useAudio(
@@ -1184,9 +1187,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     wide,
     reducedMotion,
     utcOffset,
-    tab,
+    libraryOpen,
+    openLibrary,
+    closeLibrary,
     bookTab,
-    setTab,
     setBookTab,
     goRadioAndTune,
     settingsOpen,

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlobeView } from './GlobeView';
-import { AlertIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
+import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { estimateLocalTime, stationLongitude } from './radio';
 import { useRadio } from './store';
 import { useTheme } from './theme';
@@ -166,8 +166,17 @@ export function RadioScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
-      {/* Ultra-minimal Top Bar (right-aligned actions only) */}
+      {/* Ultra-minimal Top Bar (Station Book left, Timer + Settings right) */}
       <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
+        <Pressable
+          onPress={r.openLibrary}
+          accessibilityLabel={t('tab-library')}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.bookBtn, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <BookTabIcon color={theme.ink} size={22} />
+        </Pressable>
+
         <View style={styles.headerActions}>
           <Pressable
             onPress={() => setSleepMenuOpen(true)}
@@ -224,7 +233,14 @@ export function RadioScreen() {
         </View>
 
         {/* Bottom Deck (Tight 3-Line Info + Unified Control Row) */}
-        <View style={[styles.deck, wide ? styles.deckWide : styles.deckNarrow]}>
+        <View
+          style={[
+            styles.deck,
+            wide
+              ? styles.deckWide
+              : [styles.deckNarrow, { paddingBottom: Math.max(18, insets.bottom + 8) }],
+          ]}
+        >
           <View style={styles.infoStack}>
             {/* 1. Live Status Line */}
             <View style={styles.statusRow}>
@@ -464,11 +480,19 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     gap: 12,
     height: 48,
     width: '100%',
     alignSelf: 'center',
+  },
+  bookBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: -10,
   },
   headerWide: {
     maxWidth: 1160,
