@@ -400,8 +400,46 @@ export function drawShuffleGlobe(
     ctx.stroke();
   }
 
-  // Curved glass dome specular crescent for Soyuz IMP.
+  // Optical glass crosshair reticle + curved glass dome specular crescent for Soyuz IMP.
   if (mode === 'soyuz') {
+    const retInk = dark ? 'rgba(210,235,220,.30)' : 'rgba(18,28,22,.42)';
+    const retSoft = dark ? 'rgba(210,235,220,.20)' : 'rgba(18,28,22,.28)';
+    const ringR = r * 0.42;
+    ctx.strokeStyle = retInk;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    // Full horizontal and vertical optical hairlines
+    ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+    ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+    ctx.stroke();
+
+    // Concentric optical sight ring
+    ctx.strokeStyle = retSoft;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 45° diagonal tick marks on the sight ring + graduation ticks along crosshairs
+    ctx.strokeStyle = retInk;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    for (const ang of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      ctx.moveTo(cx + ca * (ringR - 3.5), cy + sa * (ringR - 3.5));
+      ctx.lineTo(cx + ca * (ringR + 3.5), cy + sa * (ringR + 3.5));
+    }
+    const step = r * 0.085;
+    for (let k = 1; k * step < r * 0.92; k++) {
+      const d = k * step;
+      const tick = k % 3 === 0 ? 4.5 : 2.5;
+      ctx.moveTo(cx - d, cy - tick); ctx.lineTo(cx - d, cy + tick);
+      ctx.moveTo(cx + d, cy - tick); ctx.lineTo(cx + d, cy + tick);
+      ctx.moveTo(cx - tick, cy - d); ctx.lineTo(cx + tick, cy - d);
+      ctx.moveTo(cx - tick, cy + d); ctx.lineTo(cx + tick, cy + d);
+    }
+    ctx.stroke();
+
     const domeGlint = ctx.createRadialGradient(
       cx - r * 0.42, cy - r * 0.46, r * 0.02,
       cx - r * 0.34, cy - r * 0.38, r * 0.56,

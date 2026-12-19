@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { GlobeView } from './GlobeView';
 import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { MatrixRainBg } from './MatrixRainBg';
@@ -111,7 +111,7 @@ function SoyuzToggleSwitch({
   onPress: () => void;
   accessibilityLabel: string;
 }) {
-  // 3D brushed-metal cylindrical toggle lever inside a recessed dark metallic oval slot
+  // Photorealistic 3D brushed-steel mechanical toggle lever with cast shadow
   // matching panel 06 of ИМП-2 · SOYUZ GLOBUS spec.
   return (
     <Pressable
@@ -130,50 +130,90 @@ function SoyuzToggleSwitch({
         <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.42 : 0.95 }]} />
       </View>
 
-      {/* Recessed metallic slot + 3D brushed steel toggle stalk & circular cap */}
-      <Svg width={66} height={36} viewBox="0 0 66 36">
+      {/* Recessed metallic cavity + 3D cylindrical steel toggle lever + physical cast shadow */}
+      <Svg width={74} height={44} viewBox="0 0 74 44">
         <Defs>
-          <LinearGradient id="soyuzBezel" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={dark ? '#56625a' : '#859086'} />
-            <Stop offset="0.5" stopColor={dark ? '#313a34' : '#bcc4bc'} />
-            <Stop offset="1" stopColor={dark ? '#647068' : '#e4e9e4'} />
+          <RadialGradient id="soyuzCastShadow" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#000000" stopOpacity={dark ? '0.55' : '0.32'} />
+            <Stop offset="0.65" stopColor="#000000" stopOpacity={dark ? '0.22' : '0.12'} />
+            <Stop offset="1" stopColor="#000000" stopOpacity="0" />
+          </RadialGradient>
+          <LinearGradient id="soyuzCollar" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={dark ? '#5a655e' : '#8d968e'} />
+            <Stop offset="0.45" stopColor={dark ? '#2d3530' : '#cdd4cd'} />
+            <Stop offset="1" stopColor={dark ? '#66726a' : '#eef2ee'} />
           </LinearGradient>
-          <LinearGradient id="soyuzSlot" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#141816" />
-            <Stop offset="0.45" stopColor="#262d29" />
-            <Stop offset="1" stopColor="#3c4540" />
+          <LinearGradient id="soyuzCavity" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#0c0f0d" />
+            <Stop offset="0.35" stopColor="#1b211e" />
+            <Stop offset="0.75" stopColor="#323b36" />
+            <Stop offset="1" stopColor="#58635c" />
           </LinearGradient>
-          <LinearGradient id="soyuzStalk" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#f5f8f5" />
-            <Stop offset="0.32" stopColor="#b8c1ba" />
-            <Stop offset="0.68" stopColor="#6c756e" />
-            <Stop offset="1" stopColor="#a7b0a9" />
+          <LinearGradient id="soyuzShaft" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#ffffff" />
+            <Stop offset="0.22" stopColor="#cfd7d1" />
+            <Stop offset="0.52" stopColor="#5c655f" />
+            <Stop offset="0.78" stopColor="#9aa49c" />
+            <Stop offset="1" stopColor="#3c443f" />
           </LinearGradient>
-          <LinearGradient id="soyuzCap" x1="0" y1="0" x2="1" y2="1">
+          <LinearGradient id="soyuzRim" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#ffffff" />
+            <Stop offset="0.4" stopColor="#b8c1ba" />
+            <Stop offset="0.75" stopColor="#5a635d" />
+            <Stop offset="1" stopColor="#929c94" />
+          </LinearGradient>
+          <RadialGradient id="soyuzFace" cx="38%" cy="32%" r="65%">
             <Stop offset="0" stopColor="#f8faf8" />
-            <Stop offset="0.45" stopColor="#c5cec7" />
-            <Stop offset="1" stopColor="#6c766f" />
-          </LinearGradient>
+            <Stop offset="0.48" stopColor="#c4cdc6" />
+            <Stop offset="0.85" stopColor="#7c867f" />
+            <Stop offset="1" stopColor="#59625c" />
+          </RadialGradient>
         </Defs>
-        {/* Outer metallic oval housing */}
-        <Rect x="2" y="4" width="62" height="28" rx="14" fill="url(#soyuzBezel)" stroke={dark ? '#111613' : '#6f7970'} strokeWidth="1" />
-        {/* Deep recessed dark slot */}
-        <Rect x="5.5" y="7.5" width="55" height="21" rx="10.5" fill="url(#soyuzSlot)" />
+
+        {/* Soft physical shadow cast onto the paper under the protruding lever */}
+        <Ellipse cx={playing ? 52 : 24} cy="34" rx="18" ry="8" fill="url(#soyuzCastShadow)" />
+
+        {/* Outer metallic oval collar */}
+        <Rect
+          x="3"
+          y="7"
+          width="68"
+          height="28"
+          rx="14"
+          fill="url(#soyuzCollar)"
+          stroke={dark ? '#111613' : '#7a847b'}
+          strokeWidth="1"
+        />
+        {/* Deep recessed dark metallic slot */}
+        <Rect x="6.5" y="10.5" width="61" height="21" rx="10.5" fill="url(#soyuzCavity)" />
+        {/* Inner slot metallic base cylinder */}
+        <Rect x="24" y="13" width="26" height="16" rx="6" fill="rgba(180,194,184,0.16)" />
+
         {playing ? (
           <>
-            {/* Lever tilted RIGHT (playing) */}
-            <Path d="M22 13.5 L48 11 L48 25 L22 22.5 Z" fill="url(#soyuzStalk)" />
-            <Circle cx="48.5" cy="18" r="9.2" fill="rgba(0,0,0,0.28)" />
-            <Circle cx="48" cy="18" r="8.2" fill="url(#soyuzCap)" stroke="#5b645d" strokeWidth="0.9" />
-            <Circle cx="46.2" cy="15.8" r="2.6" fill="rgba(255,255,255,0.55)" />
+            {/* Brushed-steel tapered shaft angled right */}
+            <Path d="M26 15.5 L54 11.8 L54 29.8 L26 26.2 Z" fill="url(#soyuzShaft)" />
+            {/* Dark under-shadow of cap */}
+            <Circle cx="54.5" cy="22.2" r="9.6" fill="rgba(0,0,0,0.34)" />
+            {/* Lathe-turned outer chamfer rim */}
+            <Circle cx="54" cy="20.8" r="9.0" fill="url(#soyuzRim)" stroke="#4c554f" strokeWidth="0.8" />
+            {/* Machined metallic cap face */}
+            <Circle cx="54" cy="20.8" r="7.0" fill="url(#soyuzFace)" />
+            {/* Specular highlight */}
+            <Ellipse cx="51.6" cy="18.2" rx="3.0" ry="2.0" fill="rgba(255,255,255,0.68)" />
           </>
         ) : (
           <>
-            {/* Lever tilted LEFT (paused) */}
-            <Path d="M44 13.5 L18 11 L18 25 L44 22.5 Z" fill="url(#soyuzStalk)" />
-            <Circle cx="18.5" cy="18" r="9.2" fill="rgba(0,0,0,0.28)" />
-            <Circle cx="18" cy="18" r="8.2" fill="url(#soyuzCap)" stroke="#5b645d" strokeWidth="0.9" />
-            <Circle cx="16.2" cy="15.8" r="2.6" fill="rgba(255,255,255,0.55)" />
+            {/* Brushed-steel tapered shaft angled left */}
+            <Path d="M48 15.5 L20 11.8 L20 29.8 L48 26.2 Z" fill="url(#soyuzShaft)" />
+            {/* Dark under-shadow of cap */}
+            <Circle cx="20.5" cy="22.2" r="9.6" fill="rgba(0,0,0,0.34)" />
+            {/* Lathe-turned outer chamfer rim */}
+            <Circle cx="20" cy="20.8" r="9.0" fill="url(#soyuzRim)" stroke="#4c554f" strokeWidth="0.8" />
+            {/* Machined metallic cap face */}
+            <Circle cx="20" cy="20.8" r="7.0" fill="url(#soyuzFace)" />
+            {/* Specular highlight */}
+            <Ellipse cx="17.6" cy="18.2" rx="3.0" ry="2.0" fill="rgba(255,255,255,0.68)" />
           </>
         )}
       </Svg>
@@ -416,37 +456,26 @@ export function RadioScreen() {
               style={[
                 styles.stationTitle,
                 { color: theme.ink, fontFamily: theme.fontTitle },
+                isSoyuz && styles.soyuzStationTitle,
                 isMatrix && styles.matrixTitleGlow,
               ]}
             >
               {titleText}
             </Text>
 
-            {/* 3. Single Compact Metadata Line (+ DMS coords line on Soyuz) */}
+            {/* 3. Single Compact Metadata Line */}
             {showFaceInfo && metaLine ? (
-              <>
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  style={[
-                    styles.metaLine,
-                    { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
-                  ]}
-                >
-                  {metaLine}
-                </Text>
-                {isSoyuz && current && current.hasCoordinates ? (
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.soyuzCoordsLine,
-                      { color: theme.muted, fontFamily: theme.fontMeta },
-                    ]}
-                  >
-                    {formatDmsCoords(current.lat, current.lon)}
-                  </Text>
-                ) : null}
-              </>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={[
+                  styles.metaLine,
+                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                  isSoyuz && styles.soyuzMetaLine,
+                ]}
+              >
+                {metaLine}
+              </Text>
             ) : r.scanning ? (
               <Text
                 numberOfLines={1}
@@ -634,44 +663,79 @@ export function RadioScreen() {
                 </Pressable>
               )}
 
-              <Pressable
-                onPress={r.tune}
-                disabled={r.shuffleLocked}
-                accessibilityLabel={t('shuffle-aria')}
-                style={({ pressed }) => [
-                  isSoyuz ? styles.soyuzShuffleBtn : styles.shufflePill,
-                  {
-                    backgroundColor: theme.brand,
-                    borderRadius: theme.radiusButton,
-                    borderWidth: isMatrix ? 0 : isSoyuz ? 1 : theme.borderWidth,
-                    borderColor: isMatrix
-                      ? 'transparent'
-                      : isSoyuz
-                      ? '#B8742E'
-                      : theme.borderWidth > 0
-                      ? theme.brandDeep
-                      : 'transparent',
-                    opacity: r.shuffleLocked ? 0.65 : 1,
-                    transform: [{ scale: pressed ? 0.96 : 1 }],
-                  },
-                  isMatrix && styles.matrixShuffleGlow,
-                ]}
-              >
-                <ShuffleIcon color={shuffleFg} size={isSoyuz ? 16 : 19} />
-                <Text
+              {isSoyuz ? (
+                <View
                   style={[
-                    isSoyuz ? styles.soyuzShuffleText : styles.shufflePillText,
-                    { color: shuffleFg, fontFamily: isSoyuz ? theme.fontMeta : theme.fontTitle },
+                    styles.soyuzShuffleTray,
+                    {
+                      backgroundColor: theme.dark ? '#2B332E' : '#B5BDB5',
+                      borderColor: theme.dark ? '#181E1B' : '#8C958C',
+                    },
                   ]}
                 >
-                  {r.shuffleLocked
-                    ? t('shuffle-busy')
-                    : isSoyuz && !r.isZh
-                    ? t('shuffle').toUpperCase()
-                    : t('shuffle')}
-                </Text>
-                {isSoyuz ? <View pointerEvents="none" style={styles.soyuzShuffleHighlight} /> : null}
-              </Pressable>
+                  <Pressable
+                    onPress={r.tune}
+                    disabled={r.shuffleLocked}
+                    accessibilityLabel={t('shuffle-aria')}
+                    style={({ pressed }) => [
+                      styles.soyuzShuffleBtn,
+                      {
+                        backgroundColor: theme.brand,
+                        opacity: r.shuffleLocked ? 0.65 : 1,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                      },
+                    ]}
+                  >
+                    <View pointerEvents="none" style={styles.soyuzShuffleHighlight} />
+                    <ShuffleIcon color={shuffleFg} size={16} />
+                    <Text
+                      style={[
+                        styles.soyuzShuffleText,
+                        { color: shuffleFg, fontFamily: theme.fontMeta },
+                      ]}
+                    >
+                      {r.shuffleLocked
+                        ? t('shuffle-busy')
+                        : !r.isZh
+                        ? t('shuffle').toUpperCase()
+                        : t('shuffle')}
+                    </Text>
+                    <View pointerEvents="none" style={styles.soyuzShuffleBottomEdge} />
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={r.tune}
+                  disabled={r.shuffleLocked}
+                  accessibilityLabel={t('shuffle-aria')}
+                  style={({ pressed }) => [
+                    styles.shufflePill,
+                    {
+                      backgroundColor: theme.brand,
+                      borderRadius: theme.radiusButton,
+                      borderWidth: isMatrix ? 0 : theme.borderWidth,
+                      borderColor: isMatrix
+                        ? 'transparent'
+                        : theme.borderWidth > 0
+                        ? theme.brandDeep
+                        : 'transparent',
+                      opacity: r.shuffleLocked ? 0.65 : 1,
+                      transform: [{ scale: pressed ? 0.96 : 1 }],
+                    },
+                    isMatrix && styles.matrixShuffleGlow,
+                  ]}
+                >
+                  <ShuffleIcon color={shuffleFg} size={19} />
+                  <Text
+                    style={[
+                      styles.shufflePillText,
+                      { color: shuffleFg, fontFamily: theme.fontTitle },
+                    ]}
+                  >
+                    {r.shuffleLocked ? t('shuffle-busy') : t('shuffle')}
+                  </Text>
+                </Pressable>
+              )}
             </View>
 
             <Pressable
@@ -1075,21 +1139,35 @@ const styles = StyleSheet.create({
     opacity: 0.65,
     marginTop: -4,
   },
+  soyuzStationTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.3,
+  },
+  soyuzMetaLine: {
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  soyuzShuffleTray: {
+    borderRadius: 8,
+    padding: 2,
+    borderWidth: 1,
+    shadowColor: '#000000',
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
   soyuzShuffleBtn: {
-    height: 40,
+    height: 36,
     paddingHorizontal: 18,
-    borderRadius: 6,
+    borderRadius: 5.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     overflow: 'hidden',
     position: 'relative',
-    shadowColor: '#000000',
-    shadowOpacity: 0.18,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1.5 },
-    elevation: 2,
   },
   soyuzShuffleHighlight: {
     position: 'absolute',
@@ -1097,7 +1175,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1.5,
-    backgroundColor: 'rgba(255, 250, 240, 0.42)',
+    backgroundColor: 'rgba(255, 250, 240, 0.52)',
+  },
+  soyuzShuffleBottomEdge: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(115, 62, 14, 0.35)',
   },
   soyuzShuffleText: {
     fontSize: 13.5,
