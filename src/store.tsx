@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, useWindowDimensions } from 'react-native';
 import {
+  fetchStationById,
   lastStation,
   loadFavorites,
   loadFootprint,
@@ -13,10 +14,10 @@ import {
   shuffleStation,
   tuneAtLocation,
 } from './radio';
-import { createTranslator, detectLocale, regionName, genreName, type TFunc } from './i18n';
+import { createTranslator, detectLocale, genreName, moodName, regionName, type TFunc } from './i18n';
 import { useAudio } from './useAudio';
 import { resolveGlobeTheme } from './globe-chrome';
-import type { Footprint, Station } from './types';
+import type { Footprint, MoodPreset, Station } from './types';
 
 export type TabId = 'radio' | 'library';
 export type BookTab = 'favorites' | 'history';
@@ -53,11 +54,19 @@ export interface RadioContextValue {
   genre: string;
   tuningStatic: boolean;
   globeTheme: string;
+  curatedMode: boolean;
+  mood: MoodPreset;
   filterSummary: string;
   toggleRegion: (key: string) => void;
   selectGenre: (key: string) => void;
+  selectMood: (mood: MoodPreset) => void;
   selectTheme: (key: string) => void;
   toggleTuningStatic: () => void;
+  toggleCuratedMode: () => void;
+  // Sleep timer
+  sleepEndsAt: number | null;
+  sleepRemainingMs: number;
+  setSleepTimer: (minutes: number | null) => void;
   // Player state
   current: Station | null;
   confirmedId: string;
@@ -106,6 +115,7 @@ export interface RadioContextValue {
   reloadFavorites: () => void;
   // Toast
   toast: ToastState | null;
+  showToast: (text: string, action?: '' | 'retune' | 'filters') => void;
   tapToast: () => void;
   clearToast: () => void;
   // Actions
@@ -167,6 +177,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const [genre, setGenre] = useState('all');
   const [tuningStatic, setTuningStatic] = useState(true);
   const [globeTheme, setGlobeTheme] = useState<string>(resolveGlobeTheme());
+  const [curatedMode, setCuratedMode] = useState(true);
+  const [mood, setMood] = useState<MoodPreset>('');
+  const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  const [sleepRemainingMs, setSleepRemainingMs] = useState(0);
 
   // Library data
   const [favorites, setFavorites] = useState<Station[]>([]);
@@ -251,6 +265,13 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   tuningStaticRef.current = tuningStatic;
   const globeThemeRef = useRef(globeTheme);
   globeThemeRef.current = globeTheme;
+  const curatedModeRef = useRef(curatedMode);
+  curatedModeRef.current = curatedMode;
+  const moodRef = useRef<MoodPreset>(mood);
+  moodRef.current = mood;
+  const namedPlaybackRef = useRef(namedPlayback);
+  namedPlaybackRef.current = namedPlayback;
+  const silentRetriesRef = useRef(0);
   const globeAimingRef = useRef(globeAiming);
   globeAimingRef.current = globeAiming;
   const reconnectTryRef = useRef(0);
@@ -302,7 +323,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       });
   }, [isZh]);
 
-  // Initial load: prefs, favorites, footprint, last station.
+  // Initial load: prefs, favorites, footprint, deep link (?station=<uuid>), or last station.
   useEffect(() => {
     let alive = true;
     loadPrefs().then((p) => {
@@ -311,18 +332,46 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setGenre(p.genre || 'all');
       setTuningStatic(p.tuningStatic);
       setGlobeTheme(resolveGlobeTheme(p.globeTheme));
+      setCuratedMode(p.curatedMode);
+      setMood(p.mood);
     });
     reloadFavorites();
     loadFootprint(isZh, utcOffset, '').then((fp) => {
       if (alive) setFootprint(fp);
     }).catch(() => undefined);
-    lastStation(isZh).then((station) => {
-      if (!alive || !station || currentRef.current || tuningRef.current) return;
-      setCurrent(station);
-      setConfirmedId(station.id);
-      setWantPlay(false);
-      setStatus('idle');
-    }).catch(() => undefined);
+
+    let deepLinkId = '';
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.search) {
+      const params = new URLSearchParams(window.location.search);
+      deepLinkId = (params.get('station') || params.get('s') || '').trim();
+    }
+
+    const restoreFallback = () => {
+      lastStation(isZh).then((station) => {
+        if (!alive || !station || currentRef.current || tuningRef.current) return;
+        setCurrent(station);
+        setConfirmedId(station.id);
+        setWantPlay(false);
+        setStatus('idle');
+      }).catch(() => undefined);
+    };
+
+    if (deepLinkId) {
+      fetchStationById(deepLinkId, isZh).then((station) => {
+        if (!alive || currentRef.current || tuningRef.current) return;
+        if (station) {
+          setCurrent(station);
+          setConfirmedId(station.id);
+          setNamedPlayback(true);
+          setWantPlay(false);
+          setStatus('idle');
+        } else {
+          restoreFallback();
+        }
+      }).catch(() => restoreFallback());
+    } else {
+      restoreFallback();
+    }
     return () => { alive = false; };
   }, [isZh, utcOffset, reloadFavorites]);
 
@@ -391,10 +440,11 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       : t('error-other');
 
   const filterSummary = useMemo(() => {
+    if (mood) return moodName(t, mood);
     const parts = regions.map((k) => regionName(t, k));
     if (genre !== 'all') parts.push(genreName(t, genre));
     return parts.join(' · ');
-  }, [regions, genre, t]);
+  }, [mood, regions, genre, t]);
 
   const tuningHint =
     !tuning && !autoPending && !aimEmpty && hasCurrent
@@ -407,12 +457,91 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       ? t('tuning-nearby', { country: aimOriginLabel, count: String(aimAttempt) })
       : t('tuning-country', { country: aimOriginLabel, attempt: String(aimAttempt), count: String(AIM_ATTEMPT_LIMIT) });
 
+  // Sleep timer countdown (1s tick + 15s linear volume fade-out).
+  useEffect(() => {
+    if (sleepEndsAt === null) {
+      setSleepRemainingMs(0);
+      return;
+    }
+    const tick = () => {
+      const rem = sleepEndsAt - Date.now();
+      if (rem <= 0) {
+        setSleepEndsAt(null);
+        setSleepRemainingMs(0);
+        setWantPlay(false);
+        setStatus('paused');
+        setTuning(false);
+        setAutoPending(false);
+      } else {
+        setSleepRemainingMs(rem);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [sleepEndsAt]);
+
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    if (minutes === null || minutes <= 0) {
+      setSleepEndsAt(null);
+      setSleepRemainingMs(0);
+    } else {
+      const endsAt = Date.now() + minutes * 60_000;
+      setSleepEndsAt(endsAt);
+      setSleepRemainingMs(minutes * 60_000);
+    }
+  }, []);
+
+  const effectiveVolume =
+    sleepEndsAt !== null && sleepRemainingMs > 0 && sleepRemainingMs <= 15_000
+      ? Math.round(volume * (sleepRemainingMs / 15_000))
+      : volume;
+
   // Static sound timeout (2.8s)
   useEffect(() => {
     if (!playStatic) return;
     const timer = setTimeout(() => setStaticTimedOut(true), 2800);
     return () => clearTimeout(timer);
   }, [playStatic, staticRev]);
+
+  // 6-second auto-skip watchdog for non-manual shuffle/aim picks (max 2 consecutive silent retries).
+  useEffect(() => {
+    if (!wantPlay || status !== 'loading' || tuning || autoPending || namedPlayback) return;
+    const rev = mediaRev;
+    const timer = setTimeout(() => {
+      if (
+        !wantPlayRef.current ||
+        statusRef.current !== 'loading' ||
+        mediaRevRef.current !== rev ||
+        tuningRef.current ||
+        autoPendingRef.current ||
+        namedPlaybackRef.current
+      ) {
+        return;
+      }
+      const cur = currentRef.current;
+      if (cur) {
+        markBroken(cur.id, 'timeout').catch(() => undefined);
+      }
+      if (silentRetriesRef.current < 2) {
+        silentRetriesRef.current += 1;
+        if (aimModeRef.current) {
+          runAimSweepRef.current(
+            aimLatRef.current,
+            aimLonRef.current,
+            aimOriginCcRef.current,
+            aimOriginLabelRef.current,
+            aimNearbyRef.current,
+            aimAttemptRef.current,
+            attemptedRef.current,
+          );
+        } else {
+          runShuffleSweepRef.current(attemptedRef.current);
+        }
+      }
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [wantPlay, status, tuning, autoPending, namedPlayback, mediaRev]);
 
   // Stream startup timeout (8s)
   useEffect(() => {
@@ -538,7 +667,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setTuning(true);
       const rev = ++dialRevRef.current;
       setDialRev(rev);
-      const pick = await shuffleStation(rev, regionsRef.current, genreRef.current, exclude, isZh);
+      const pick = await shuffleStation(rev, regionsRef.current, genreRef.current, exclude, isZh, undefined, {
+        curatedMode: curatedModeRef.current,
+        mood: moodRef.current,
+      });
       if (dialRevRef.current !== rev) return;
       setTuning(false);
       if (pick.station) {
@@ -576,8 +708,14 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     [isZh, startStation, showToast, t, failedSweep],
   );
 
+  const runShuffleSweepRef = useRef(runShuffleSweep);
+  runShuffleSweepRef.current = runShuffleSweep;
+  const runAimSweepRef = useRef(runAimSweep);
+  runAimSweepRef.current = runAimSweep;
+
   const tune = useCallback(() => {
     if (shuffleLocked) return;
+    silentRetriesRef.current = 0;
     setNamedPlayback(false);
     setAutoPending(false);
     setAutoLeft(2);
@@ -720,6 +858,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       abandonAimCandidate();
       clearToast();
       setNamedPlayback(false);
+      silentRetriesRef.current = 0;
       setAutoPending(false);
       setAutoLeft(2);
       attemptedRef.current = [];
@@ -744,6 +883,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setRelaxedGenre(false);
       clearAim();
       setNamedPlayback(true);
+      silentRetriesRef.current = 0;
       setAutoLeft(0);
       startStation(s, []);
     },
@@ -753,6 +893,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const retry = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
+    silentRetriesRef.current = 0;
     setAutoLeft(namedPlayback ? 0 : 2);
     attemptedRef.current = [cur.id];
     beginPlayback();
@@ -827,9 +968,28 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Prefs
-  const persistPrefs = useCallback((next: { regions: string[]; genre: string; tuningStatic: boolean; globeTheme: string }) => {
-    savePrefs(next).catch(() => undefined);
-  }, []);
+  const persistPrefs = useCallback(
+    (next: {
+      regions: string[];
+      genre: string;
+      tuningStatic: boolean;
+      globeTheme: string;
+      curatedMode: boolean;
+      mood: MoodPreset;
+    }) => {
+      savePrefs(next).catch(() => undefined);
+    },
+    [],
+  );
+
+  const currentPrefsObj = () => ({
+    regions: regionsRef.current,
+    genre: genreRef.current,
+    tuningStatic: tuningStaticRef.current,
+    globeTheme: globeThemeRef.current,
+    curatedMode: curatedModeRef.current,
+    mood: moodRef.current,
+  });
 
   const toggleRegion = useCallback(
     (key: string) => {
@@ -840,7 +1000,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
           ? regionsRef.current.filter((x) => x !== key)
           : [...regionsRef.current, key];
       setRegions(next);
-      persistPrefs({ regions: next, genre: genreRef.current, tuningStatic: tuningStaticRef.current, globeTheme: globeThemeRef.current });
+      setMood('');
+      persistPrefs({ ...currentPrefsObj(), regions: next, mood: '' });
     },
     [persistPrefs],
   );
@@ -848,7 +1009,23 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const selectGenre = useCallback(
     (key: string) => {
       setGenre(key);
-      persistPrefs({ regions: regionsRef.current, genre: key, tuningStatic: tuningStaticRef.current, globeTheme: globeThemeRef.current });
+      setMood('');
+      persistPrefs({ ...currentPrefsObj(), genre: key, mood: '' });
+    },
+    [persistPrefs],
+  );
+
+  const selectMood = useCallback(
+    (next: MoodPreset) => {
+      const target: MoodPreset = moodRef.current === next ? '' : next;
+      setMood(target);
+      if (target) {
+        setRegions([]);
+        setGenre('all');
+        persistPrefs({ ...currentPrefsObj(), mood: target, regions: [], genre: 'all' });
+      } else {
+        persistPrefs({ ...currentPrefsObj(), mood: '' });
+      }
     },
     [persistPrefs],
   );
@@ -856,7 +1033,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const selectTheme = useCallback(
     (key: string) => {
       setGlobeTheme(key);
-      persistPrefs({ regions: regionsRef.current, genre: genreRef.current, tuningStatic: tuningStaticRef.current, globeTheme: key });
+      persistPrefs({ ...currentPrefsObj(), globeTheme: key });
     },
     [persistPrefs],
   );
@@ -864,7 +1041,13 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const toggleTuningStatic = useCallback(() => {
     const next = !tuningStaticRef.current;
     setTuningStatic(next);
-    persistPrefs({ regions: regionsRef.current, genre: genreRef.current, tuningStatic: next, globeTheme: globeThemeRef.current });
+    persistPrefs({ ...currentPrefsObj(), tuningStatic: next });
+  }, [persistPrefs]);
+
+  const toggleCuratedMode = useCallback(() => {
+    const next = !curatedModeRef.current;
+    setCuratedMode(next);
+    persistPrefs({ ...currentPrefsObj(), curatedMode: next });
   }, [persistPrefs]);
 
   // Volume
@@ -946,7 +1129,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       src: current && mediaRev > 0 ? curStream : '',
       attempt: mediaRev,
       wantPlay,
-      volume,
+      volume: effectiveVolume,
       muted,
       playStatic,
       title: showStation && current ? current.name : t('app-name'),
@@ -957,6 +1140,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     {
       onPlaying: (attempt) => {
         if (attempt !== mediaRevRef.current || tuningRef.current) return;
+        silentRetriesRef.current = 0;
         setStatus('playing');
         setErrorCode('');
         setReconnectTry(0);
@@ -1012,11 +1196,18 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     genre,
     tuningStatic,
     globeTheme,
+    curatedMode,
+    mood,
     filterSummary,
     toggleRegion,
     selectGenre,
+    selectMood,
     selectTheme,
     toggleTuningStatic,
+    toggleCuratedMode,
+    sleepEndsAt,
+    sleepRemainingMs,
+    setSleepTimer,
     current,
     confirmedId,
     wantPlay,
@@ -1061,6 +1252,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     filterHistory,
     reloadFavorites,
     toast,
+    showToast,
     tapToast,
     clearToast,
     tune,

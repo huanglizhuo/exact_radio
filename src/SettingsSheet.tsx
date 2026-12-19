@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeGlyph } from './Icons';
-import { GENRE_KEYS, REGION_KEYS, THEME_KEYS, genreName, regionName, themeName, themeSub } from './i18n';
+import { GENRE_KEYS, MOOD_KEYS, REGION_KEYS, THEME_KEYS, genreName, moodName, regionName, themeName, themeSub } from './i18n';
 import { useRadio } from './store';
 import { useTheme } from './theme';
 
@@ -78,6 +78,39 @@ export function SettingsSheet() {
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+            {/* Mood Presets */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-mood')}</Text>
+              <View style={styles.chipRow}>
+                {MOOD_KEYS.map((k) => {
+                  const selected = r.mood === k;
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => r.selectMood(k)}
+                      accessibilityState={{ selected }}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        {
+                          backgroundColor: selected ? theme.brand : theme.chipBg,
+                          transform: [{ scale: pressed ? 0.96 : 1 }],
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: selected ? theme.brandInk : theme.ink, fontWeight: selected ? '600' : '500' },
+                        ]}
+                      >
+                        {moodName(t, k)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
             {/* Regions Multi-Select */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-regions')}</Text>
@@ -179,9 +212,38 @@ export function SettingsSheet() {
               </View>
             </View>
 
-            {/* Tuning Static Toggle */}
+            {/* Experience Preferences */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: theme.muted }]}>{t('sheet-prefs')}</Text>
+              <Pressable
+                onPress={r.toggleCuratedMode}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: r.curatedMode }}
+                style={({ pressed }) => [
+                  styles.switchRow,
+                  { backgroundColor: theme.panel, transform: [{ scale: pressed ? 0.98 : 1 }] },
+                ]}
+              >
+                <View style={styles.switchTextCol}>
+                  <Text style={[styles.cardTitle, { color: theme.ink }]}>{t('pref-curated-title')}</Text>
+                  <Text style={[styles.cardSub, { color: theme.muted }]}>{t('pref-curated-sub')}</Text>
+                </View>
+                <View
+                  style={[
+                    styles.switchBadge,
+                    { backgroundColor: r.curatedMode ? theme.ink : theme.chipBg },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.switchBadgeText,
+                      { color: r.curatedMode ? theme.paper : theme.muted },
+                    ]}
+                  >
+                    {r.curatedMode ? t('pref-on') : t('pref-off')}
+                  </Text>
+                </View>
+              </Pressable>
               <Pressable
                 onPress={r.toggleTuningStatic}
                 accessibilityRole="switch"

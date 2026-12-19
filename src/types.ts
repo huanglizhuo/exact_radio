@@ -42,11 +42,15 @@ export interface Footprint {
   recent: FootRow[];
 }
 
+export type MoodPreset = '' | 'night' | 'sunset' | 'focus';
+
 export interface Prefs {
   regions: string[];
   genre: string;
   tuningStatic: boolean;
   globeTheme: string;
+  curatedMode: boolean;
+  mood: MoodPreset;
 }
 
 export interface GlobeAim {

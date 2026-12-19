@@ -111,5 +111,21 @@
   "favorites-read-error": "收藏暂时无法读取 · 重试",
   "favorites-write-error": "收藏更改暂未保存 · 重试",
   "recent-heading": "最近收听",
-  "recent-countries": "最近听过的国家和地区"
+  "recent-countries": "最近听过的国家和地区",
+  "pref-curated-title": "精选优先",
+  "pref-curated-sub": "优先挑选高码率、稳定且低广告概率的电台",
+  "sleep-title": "睡眠定时",
+  "sleep-aria": "睡眠定时器",
+  "sleep-off": "关闭",
+  "sleep-minutes": "{n} 分钟",
+  "sleep-done": "取消",
+  "sheet-mood": "此刻氛围",
+  "mood-night": "此刻深夜",
+  "mood-sunset": "正在日落",
+  "mood-focus": "专注背景",
+  "local-time": "当地约 {time}",
+  "share-aria": "分享电台明信片",
+  "share-copied": "已复制电台明信片链接",
+  "share-postcard": "{flag} 正在收听「{name}」· {place}",
+  "share-postcard-time": "{flag} 正在收听「{name}」· {place}（当地约 {time}）"
 }

@@ -111,5 +111,21 @@
   "favorites-read-error": "Couldn’t load favorites · Retry",
   "favorites-write-error": "Favorite change wasn’t saved · Retry",
   "recent-heading": "Recently heard",
-  "recent-countries": "Recent countries & regions"
+  "recent-countries": "Recent countries & regions",
+  "pref-curated-title": "Curated stations first",
+  "pref-curated-sub": "Favor higher bitrate, reliable streams with fewer ads",
+  "sleep-title": "Sleep timer",
+  "sleep-aria": "Sleep timer",
+  "sleep-off": "Off",
+  "sleep-minutes": "{n} min",
+  "sleep-done": "Close",
+  "sheet-mood": "Mood presets",
+  "mood-night": "Late Night",
+  "mood-sunset": "Golden Hour",
+  "mood-focus": "Focus",
+  "local-time": "~{time} local",
+  "share-aria": "Share station postcard",
+  "share-copied": "Station postcard link copied",
+  "share-postcard": "{flag} Listening to {name} · {place}",
+  "share-postcard-time": "{flag} Listening to {name} · {place} (~{time} local)"
 }

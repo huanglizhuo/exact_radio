@@ -1,20 +1,32 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlobeView } from './GlobeView';
-import { AlertIcon, FavoriteHeart, SettingsIcon, ShuffleIcon, VolumeIcon } from './Icons';
+import { AlertIcon, FavoriteHeart, MoonIcon, SettingsIcon, ShareIcon, ShuffleIcon, VolumeIcon } from './Icons';
 import { formatCoords } from './i18n';
+import { estimateLocalTime, stationLongitude } from './radio';
 import { useRadio } from './store';
 import { useTheme } from './theme';
+
+const SLEEP_OPTIONS = [null, 15, 30, 45, 60] as const;
+
+function formatCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
 
 export function SignalBars({
   color,
@@ -81,6 +93,54 @@ export function RadioScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t, wide, current } = r;
+  const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
+
+  const localTime = (() => {
+    if (!current) return '';
+    const lon = stationLongitude(current);
+    return lon === null ? '' : estimateLocalTime(lon);
+  })();
+
+  const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
+
+  const handleShare = async () => {
+    if (!current) return;
+    const place = current.country || current.countryCode;
+    const headline = localTime
+      ? t('share-postcard-time', { flag: current.flag, name: current.name, place, time: localTime })
+      : t('share-postcard', { flag: current.flag, name: current.name, place });
+    const origin =
+      Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://radio.clothpath.com/app';
+    const url = `${origin}?station=${encodeURIComponent(current.id)}`;
+    const message = `${headline}\n${url}`;
+
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: current.name, text: headline, url });
+          return;
+        } catch {
+          // User canceled or share unsupported; fall back to clipboard.
+        }
+      }
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(message);
+          r.showToast(t('share-copied'));
+          return;
+        } catch {
+          // fall through
+        }
+      }
+    }
+    try {
+      await Share.share({ message });
+    } catch {
+      // ignore dismissed share sheet
+    }
+  };
 
   const lampBg = r.lampColor === 'brand' ? theme.brand : r.lampColor === 'amber' ? theme.amber : theme.lampIdle;
   const barColor = r.scanning || r.buffering ? theme.amber : theme.brandDeep;
@@ -108,17 +168,38 @@ export function RadioScreen() {
         >
           {t('app-name')}
         </Text>
-        <Pressable
-          onPress={r.openSettings}
-          accessibilityLabel={t('settings-aria')}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.settingsBtn,
-            { backgroundColor: theme.glassControl, transform: [{ scale: pressed ? 0.94 : 1 }] },
-          ]}
-        >
-          <SettingsIcon theme={theme} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => setSleepMenuOpen(true)}
+            accessibilityLabel={t('sleep-aria')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              sleepActive ? styles.sleepPill : styles.settingsBtn,
+              {
+                backgroundColor: sleepActive ? theme.chipBg : theme.glassControl,
+                transform: [{ scale: pressed ? 0.94 : 1 }],
+              },
+            ]}
+          >
+            <MoonIcon color={sleepActive ? theme.brandDeep : theme.ink} size={17} />
+            {sleepActive ? (
+              <Text style={[styles.sleepText, { color: theme.brandDeep }]}>
+                {formatCountdown(r.sleepRemainingMs)}
+              </Text>
+            ) : null}
+          </Pressable>
+          <Pressable
+            onPress={r.openSettings}
+            accessibilityLabel={t('settings-aria')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.settingsBtn,
+              { backgroundColor: theme.glassControl, transform: [{ scale: pressed ? 0.94 : 1 }] },
+            ]}
+          >
+            <SettingsIcon theme={theme} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Main Content */}
@@ -212,9 +293,14 @@ export function RadioScreen() {
                       {current.flag} {current.country}
                     </Text>
                   ) : null}
-                  {current.hasCoordinates ? (
+                  {current.hasCoordinates || localTime ? (
                     <Text style={[styles.coordsText, { color: theme.muted }]}>
-                      {formatCoords(current.lat, current.lon)}
+                      {[
+                        current.hasCoordinates ? formatCoords(current.lat, current.lon) : '',
+                        localTime ? t('local-time', { time: localTime }) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </Text>
                   ) : null}
                 </>
@@ -346,6 +432,19 @@ export function RadioScreen() {
                   <Text style={[styles.shuffleCaption, { color: theme.muted }]}>{t('shuffle')}</Text>
                 ) : null}
               </Pressable>
+
+              {showFaceInfo && current ? (
+                <Pressable
+                  onPress={handleShare}
+                  accessibilityLabel={t('share-aria')}
+                  style={({ pressed }) => [
+                    styles.shareControl,
+                    { backgroundColor: theme.panel, transform: [{ scale: pressed ? 0.95 : 1 }] },
+                  ]}
+                >
+                  <ShareIcon color={theme.ink} size={18} />
+                </Pressable>
+              ) : null}
             </View>
 
             {/* Active Filter Pill */}
@@ -398,6 +497,63 @@ export function RadioScreen() {
       </View>
 
       {bottomSpacer > 0 ? <View style={{ height: bottomSpacer }} /> : null}
+
+      {/* Sleep Timer Picker Modal */}
+      {sleepMenuOpen ? (
+        <Modal
+          visible={sleepMenuOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSleepMenuOpen(false)}
+        >
+          <View style={[styles.sleepBackdrop, { backgroundColor: theme.scrim }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setSleepMenuOpen(false)} />
+            <View style={[styles.sleepModal, { backgroundColor: theme.paper }]}>
+              <Text style={[styles.sleepModalTitle, { color: theme.ink }]}>{t('sleep-title')}</Text>
+              <View style={styles.sleepOptions}>
+                {SLEEP_OPTIONS.map((opt) => {
+                  const selected =
+                    opt === null
+                      ? r.sleepEndsAt === null
+                      : r.sleepEndsAt !== null &&
+                        Math.abs(r.sleepRemainingMs - opt * 60_000) < 60_000;
+                  return (
+                    <Pressable
+                      key={opt === null ? 'off' : String(opt)}
+                      onPress={() => {
+                        r.setSleepTimer(opt);
+                        setSleepMenuOpen(false);
+                      }}
+                      style={({ pressed }) => [
+                        styles.sleepOptionBtn,
+                        {
+                          backgroundColor: selected ? theme.ink : theme.chipBg,
+                          transform: [{ scale: pressed ? 0.97 : 1 }],
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sleepOptionText,
+                          { color: selected ? theme.paper : theme.ink },
+                        ]}
+                      >
+                        {opt === null ? t('sleep-off') : t('sleep-minutes', { n: String(opt) })}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                onPress={() => setSleepMenuOpen(false)}
+                style={styles.sleepCloseBtn}
+              >
+                <Text style={[styles.sleepCloseText, { color: theme.muted }]}>{t('sleep-done')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -430,12 +586,83 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.2,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   settingsBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sleepPill: {
+    height: 44,
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sleepText: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  shareControl: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  sleepBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  sleepModal: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 24,
+    padding: 22,
+    gap: 14,
+  },
+  sleepModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  sleepOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  sleepOptionBtn: {
+    minWidth: 82,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sleepOptionText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  sleepCloseBtn: {
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sleepCloseText: {
+    fontSize: 14,
+    fontWeight: '500',
   },
   body: {
     flex: 1,

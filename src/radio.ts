@@ -1,9 +1,10 @@
 // 漫游电台 Roam Radio — Radio Browser client & AsyncStorage persistence.
 // Open global catalog on all platforms (iOS, Android, Web).
 import countryCatalog from './country-catalog.json';
+import globeLocations from '../assets/globe-locations.json';
 import { countryLabel, locateAt, nearestCountries } from './globe-geo';
 import { resolveGlobeTheme } from './globe-chrome';
-import type { CountryCount, DialPick, Footprint, GlobeAim, Prefs, Station } from './types';
+import type { CountryCount, DialPick, Footprint, GlobeAim, MoodPreset, Prefs, Station } from './types';
 
 const PRIMARY = 'https://de1.api.radio-browser.info';
 const ALIAS = 'https://all.api.radio-browser.info';
@@ -78,7 +79,98 @@ type Candidate = Pick<Station, 'id' | 'stream' | 'name' | 'country' | 'countryCo
   tagText: string;
   lat: unknown;
   lon: unknown;
+  bitrate: number;
+  votes: number;
+  clickcount: number;
+  codec: string;
+  lastcheckok: number;
+  score: number;
 };
+
+const AD_DOMAINS = /(?:^|\.)(?:stream\.zeno\.fm|zeno\.fm)(?:\.|:|$)/i;
+const SPEECH_TAG_RE = /\b(news|talk|sports|speech|politics|podcast|weather)\b/i;
+const NIGHT_TAG_RE = /\b(jazz|classical|folk|chill|ambient)\b/i;
+const FOCUS_TAG_RE = /\b(ambient|chill|lofi|lo-fi|classical|jazz|instrumental)\b/i;
+const COMMON_CODEC_RE = /^(?:mp3|aac|aac\+|mp4)$/i;
+const capitalCoords = globeLocations.capitals as Record<string, readonly number[]>;
+const viewCoords = globeLocations.views as Record<string, readonly number[]>;
+
+export function scoreCandidate(input: {
+  stream: string;
+  fallback?: string;
+  tagText: string;
+  bitrate: number;
+  votes: number;
+  clickcount: number;
+  codec: string;
+  lastcheckok: number;
+}): number {
+  let score = 0;
+  if (input.bitrate >= 128) score += 3;
+  else if (input.bitrate >= 64) score += 1;
+  if (input.lastcheckok === 1) score += 2;
+  score += Math.min(4, Math.log10(1 + Math.max(0, input.votes) + Math.max(0, input.clickcount) / 10));
+  if (COMMON_CODEC_RE.test(input.codec.trim())) score += 1;
+  const host = hostOf(input.stream);
+  const fbHost = input.fallback ? hostOf(input.fallback) : '';
+  if (AD_DOMAINS.test(host) || (fbHost && AD_DOMAINS.test(fbHost))) score -= 3;
+  if (input.votes <= 0 && !input.tagText.trim()) score -= 1;
+  return score;
+}
+
+export function pickCandidate<T extends { score: number }>(
+  pool: T[],
+  curatedMode: boolean,
+  rng: () => number = () => randomIndex(1_000_000) / 1_000_000,
+): { item: T; index: number } {
+  if (pool.length <= 1 || !curatedMode) {
+    const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+    return { item: pool[index], index };
+  }
+  const ranked = pool.map((item, index) => ({ item, index })).sort((a, b) => b.item.score - a.item.score);
+  const split = Math.max(1, Math.ceil(ranked.length / 2));
+  const useTop = split === ranked.length || rng() < 0.75;
+  const bucket = useTop ? ranked.slice(0, split) : ranked.slice(split);
+  const chosen = bucket[Math.min(bucket.length - 1, Math.floor(rng() * bucket.length))];
+  return chosen;
+}
+
+export function stationLongitude(station: Pick<Station, 'hasCoordinates' | 'lon' | 'countryCode'>): number | null {
+  if (station.hasCoordinates) return station.lon;
+  const cc = station.countryCode.toUpperCase();
+  const coord = capitalCoords[cc] ?? viewCoords[cc];
+  return coord ? coord[1] : null;
+}
+
+export function estimateLocalTime(lon: number, now: Date = new Date()): string {
+  const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const offsetHours = Math.round(lon / 15);
+  const total = ((utcMinutes + offsetHours * 60) % 1440 + 1440) % 1440;
+  const hh = String(Math.floor(total / 60)).padStart(2, '0');
+  const mm = String(total % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function countriesInLocalHours(startHour: number, endHour: number, now: Date = new Date()): string[] {
+  const utcHour = now.getUTCHours() + now.getUTCMinutes() / 60;
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const check = (cc: string, lon: number) => {
+    if (seen.has(cc)) return;
+    const localHour = ((utcHour + Math.round(lon / 15)) % 24 + 24) % 24;
+    const inRange =
+      startHour <= endHour
+        ? localHour >= startHour && localHour < endHour
+        : localHour >= startHour || localHour < endHour;
+    if (inRange) {
+      seen.add(cc);
+      result.push(cc);
+    }
+  };
+  for (const [cc, coord] of Object.entries(capitalCoords)) check(cc, coord[1]);
+  for (const [cc, coord] of Object.entries(viewCoords)) check(cc, coord[1]);
+  return result;
+}
 
 const pools = new Map<string, Candidate[]>();
 type CountryPage = { at: number; rows: Candidate[]; offset: number; done: boolean; sampled: boolean };
@@ -230,6 +322,13 @@ export function toCandidates(rows: unknown[]): Candidate[] {
     const stream = asString(row.url_resolved) || fallback;
     if (!id || seen.has(id) || !/^https:\/\//i.test(stream) || asNumber(row.hls) !== 0 || PLAYLIST.test(stream)) continue;
     if (isSomaStation(asString(row.name), stream, fallback, asString(row.homepage), asString(row.favicon))) continue;
+    const bitrate = Math.max(0, asNumber(row.bitrate));
+    const votes = Math.max(0, asNumber(row.votes));
+    const clickcount = Math.max(0, asNumber(row.clickcount));
+    const codec = asString(row.codec);
+    const lastcheckok = asNumber(row.lastcheckok);
+    const tagText = asString(row.tags);
+    const score = scoreCandidate({ stream, fallback, tagText, bitrate, votes, clickcount, codec, lastcheckok });
     seen.add(id);
     pool.push({
       id,
@@ -239,9 +338,15 @@ export function toCandidates(rows: unknown[]): Candidate[] {
       favicon: asString(row.favicon),
       countryCode: asString(row.countrycode).trim().toUpperCase().slice(0, 2),
       country: asString(row.country),
-      tagText: asString(row.tags),
+      tagText,
       lat: row.geo_lat,
       lon: row.geo_long,
+      bitrate,
+      votes,
+      clickcount,
+      codec,
+      lastcheckok,
+      score,
     });
   }
   return pool;
@@ -415,6 +520,12 @@ async function countryStations(cc: string, excluded: Set<string>): Promise<Candi
   }
 }
 
+export interface ShuffleOptions {
+  curatedMode?: boolean;
+  mood?: MoodPreset;
+  now?: Date;
+}
+
 export async function shuffleStation(
   rev: number,
   regionKeys: readonly string[],
@@ -422,20 +533,50 @@ export async function shuffleStation(
   exclude: readonly string[],
   zh: boolean,
   store: KVStore = getDefaultStore(),
+  options: ShuffleOptions = {},
 ): Promise<DialPick> {
-  const codes = regionKeys.length ? await regionalCodes(regionKeys) : [];
-  if (regionKeys.length && !codes.length) return { rev, station: null, note: 'empty' };
+  const curatedMode = options.curatedMode ?? true;
+  const mood: MoodPreset = options.mood ?? '';
+  const now = options.now ?? new Date();
+
+  let codes: string[] = [];
+  if (mood === 'night') {
+    const nightCodes = countriesInLocalHours(22, 3.5, now);
+    codes = nightCodes;
+  } else if (mood === 'sunset') {
+    const sunsetCodes = countriesInLocalHours(17.5, 20, now);
+    codes = sunsetCodes;
+  } else if (regionKeys.length) {
+    codes = await regionalCodes(regionKeys);
+    if (!codes.length) return { rev, station: null, note: 'empty' };
+  }
+
   const excluded = new Set(exclude.filter(Boolean));
   for (const id of await readBrokenIds(store)) excluded.add(id);
-  const tag = GENRES.has(genreKey) ? genreKey : '';
+  const tag = mood ? '' : GENRES.has(genreKey) ? genreKey : '';
   const budgets = [6000, 4000, 3000, 2000];
   let call = 0;
+
+  const filterForMood = (list: Candidate[]): Candidate[] => {
+    if (mood === 'focus') {
+      const noSpeech = list.filter((s) => !SPEECH_TAG_RE.test(s.tagText));
+      const focused = noSpeech.filter((s) => FOCUS_TAG_RE.test(s.tagText));
+      return focused.length ? focused : noSpeech;
+    }
+    if (mood === 'night') {
+      const relaxing = list.filter((s) => NIGHT_TAG_RE.test(s.tagText));
+      return relaxing.length ? relaxing : list;
+    }
+    return list;
+  };
+
   const fetchRows = async (cc: string, searchTag: string): Promise<Candidate[]> => {
     let query = `hidebroken=true&is_https=true&order=random&limit=${cc ? 30 : 80}`;
     if (cc) query += `&countrycode=${encodeURIComponent(cc)}`;
     if (searchTag) query += `&tag=${encodeURIComponent(searchTag)}`;
-    return toCandidates(await getRows(`/json/stations/search?${query}`, budgets[call++]));
+    return toCandidates(await getRows(`/json/stations/search?${query}`, budgets[call++] ?? 2000));
   };
+
   const drawFromRegion = async (searchTag: string, draws: number): Promise<Candidate | null> => {
     const remaining = [...codes];
     for (let attempt = 0; attempt < draws && (!codes.length || remaining.length); attempt += 1) {
@@ -449,21 +590,34 @@ export async function shuffleStation(
         pool = (await fetchRows(cc, searchTag)).filter(eligible);
       }
       if (!pool.length) continue;
-      const [pick] = pool.splice(randomIndex(pool.length), 1);
+      // Apply mood tag filtering without mutating the underlying cached pool.
+      let candidates = filterForMood(pool);
+      if (mood === 'focus') {
+        candidates = candidates.filter((s) => !SPEECH_TAG_RE.test(s.tagText));
+      }
+      if (!candidates.length) continue;
+      const { item } = pickCandidate(candidates, curatedMode);
+      const poolIndex = pool.indexOf(item);
+      if (poolIndex >= 0) pool.splice(poolIndex, 1);
       pools.set(key, pool);
-      return pick;
+      return item;
     }
     return null;
   };
+
   try {
-    let pick = await drawFromRegion(tag, tag ? 2 : 3);
+    let pick = await drawFromRegion(tag, mood === 'night' || mood === 'sunset' ? 4 : tag ? 2 : 3);
     let note = 'ok';
+    if (!pick && mood === 'focus') {
+      const wide = filterForMood((await fetchRows('', 'ambient')).filter((s) => !excluded.has(s.id)));
+      if (wide.length) pick = pickCandidate(wide, curatedMode).item;
+    }
     if (!pick && tag) {
       const region = new Set(codes);
       const wide = (await fetchRows('', tag)).filter(
         (s) => !excluded.has(s.id) && (!region.size || region.has(s.countryCode)),
       );
-      if (wide.length) pick = wide[randomIndex(wide.length)];
+      if (wide.length) pick = pickCandidate(wide, curatedMode).item;
       else {
         pick = await drawFromRegion('', 1);
         note = 'relaxed';
@@ -473,6 +627,19 @@ export async function shuffleStation(
     return { rev, station: null, note: 'empty' };
   } catch {
     return { rev, station: null, note: 'offline' };
+  }
+}
+
+export async function fetchStationById(id: string, zh: boolean): Promise<Station | null> {
+  const clean = id.trim();
+  if (!clean) return null;
+  try {
+    const rows = await getRows(`/json/stations/byuuid/${encodeURIComponent(clean)}`, 6000);
+    const candidates = toCandidates(rows);
+    if (!candidates.length) return null;
+    return selectedStation(candidates[0], zh);
+  } catch {
+    return null;
   }
 }
 
@@ -643,8 +810,19 @@ export async function pushRecent(
   reportClick(station.id);
 }
 
+function resolveMood(value: unknown): MoodPreset {
+  return value === 'night' || value === 'sunset' || value === 'focus' ? value : '';
+}
+
 export async function loadPrefs(store: KVStore = getDefaultStore()): Promise<Prefs> {
-  const defaults: Prefs = { regions: [], genre: 'all', tuningStatic: true, globeTheme: resolveGlobeTheme() };
+  const defaults: Prefs = {
+    regions: [],
+    genre: 'all',
+    tuningStatic: true,
+    globeTheme: resolveGlobeTheme(),
+    curatedMode: true,
+    mood: '',
+  };
   try {
     const raw = await readJson<unknown>(store, PREFS_KEY);
     if (!raw || typeof raw !== 'object') return defaults;
@@ -654,6 +832,8 @@ export async function loadPrefs(store: KVStore = getDefaultStore()): Promise<Pre
       genre: asString(p.genre) || 'all',
       tuningStatic: typeof p.tuningStatic === 'boolean' ? p.tuningStatic : true,
       globeTheme: resolveGlobeTheme(p.globeTheme),
+      curatedMode: typeof p.curatedMode === 'boolean' ? p.curatedMode : true,
+      mood: resolveMood(p.mood),
     };
   } catch {
     return defaults;

@@ -1,15 +1,20 @@
 import { beforeEach, expect, test } from 'bun:test';
 import {
   clearCaches,
+  countriesInLocalHours,
+  estimateLocalTime,
+  fetchStationById,
   isSomaStation,
   lastStation,
   loadFavorites,
   loadFootprint,
   loadPrefs,
   markBroken,
+  pickCandidate,
   pushRecent,
   readBrokenIds,
   savePrefs,
+  scoreCandidate,
   setFavorite,
   shuffleStation,
   toCandidates,
@@ -188,13 +193,132 @@ test('favorites and prefs round-trip cleanly via KVStore', async () => {
   await setFavorite(s, false, store);
   expect(await loadFavorites(false, store)).toEqual([]);
 
-  await savePrefs({ regions: ['asia', 'europe'], genre: 'jazz', tuningStatic: false, globeTheme: 'matrix' }, store);
+  await savePrefs(
+    { regions: ['asia', 'europe'], genre: 'jazz', tuningStatic: false, globeTheme: 'matrix', curatedMode: false, mood: 'focus' },
+    store,
+  );
   expect(await loadPrefs(store)).toEqual({
     regions: ['asia', 'europe'],
     genre: 'jazz',
     tuningStatic: false,
     globeTheme: 'matrix',
+    curatedMode: false,
+    mood: 'focus',
   });
+});
+
+test('scoreCandidate rewards bitrate, stability, votes, codec and penalizes zeno/empty', () => {
+  const great = scoreCandidate({
+    stream: 'https://good.example/stream',
+    tagText: 'jazz, chill',
+    bitrate: 192,
+    votes: 120,
+    clickcount: 500,
+    codec: 'MP3',
+    lastcheckok: 1,
+  });
+  const poor = scoreCandidate({
+    stream: 'https://stream.zeno.fm/abc',
+    tagText: '',
+    bitrate: 32,
+    votes: 0,
+    clickcount: 0,
+    codec: 'OGG',
+    lastcheckok: 0,
+  });
+  expect(great).toBeGreaterThan(8);
+  expect(poor).toBe(-4);
+});
+
+test('pickCandidate uses weighted top-half sampling in curatedMode and uniform when off', () => {
+  const pool = [
+    { id: 'low1', score: 1 },
+    { id: 'low2', score: 2 },
+    { id: 'high1', score: 9 },
+    { id: 'high2', score: 10 },
+  ];
+  // First rng call < 0.75 selects top half; second rng call picks index 0 in bucket.
+  let step = 0;
+  const topSeq = [0.2, 0.0];
+  expect(pickCandidate(pool, true, () => topSeq[step++ % topSeq.length]).item.id).toBe('high2');
+
+  // First rng call >= 0.75 selects bottom half.
+  step = 0;
+  const bottomSeq = [0.9, 0.0];
+  expect(pickCandidate(pool, true, () => bottomSeq[step++ % bottomSeq.length]).item.id).toBe('low2');
+
+  // Uniform mode ignores score ordering and indexes directly.
+  expect(pickCandidate(pool, false, () => 0.0).item.id).toBe('low1');
+  expect(pickCandidate(pool, false, () => 0.99).item.id).toBe('high2');
+});
+
+test('estimateLocalTime and countriesInLocalHours handle offsets and midnight wrap-around', () => {
+  // 2026-01-01 20:00 UTC
+  const now = new Date(Date.UTC(2026, 0, 1, 20, 0));
+  expect(estimateLocalTime(0, now)).toBe('20:00'); // London (UTC+0)
+  expect(estimateLocalTime(139.69, now)).toBe('05:00'); // Tokyo (~UTC+9)
+  expect(estimateLocalTime(-77.04, now)).toBe('15:00'); // Washington DC (~UTC-5)
+
+  // Night [22, 3.5) at 20:00 UTC -> UTC+2..UTC+7 (wrap-around tested via 02:00 UTC too)
+  const night = countriesInLocalHours(22, 3.5, new Date(Date.UTC(2026, 0, 1, 0, 0)));
+  expect(night).toContain('GB'); // 00:00
+  expect(night).toContain('FR'); // 01:00
+  expect(night).not.toContain('JP'); // 09:00
+
+  // Sunset [17.5, 20) at 20:00 UTC -> UTC-2..UTC-0.5 -> check 09:00 UTC -> Tokyo is 18:00
+  const sunset = countriesInLocalHours(17.5, 20, new Date(Date.UTC(2026, 0, 1, 9, 0)));
+  expect(sunset).toContain('JP');
+  expect(sunset).not.toContain('GB');
+});
+
+test('focus mood excludes news/talk stations and favors ambient/chill', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    Response.json([
+      { stationuuid: 'news-1', url: 'https://radio.example/news', hls: 0, tags: 'news, talk', countrycode: 'US', country: 'USA' },
+      { stationuuid: 'talk-1', url: 'https://radio.example/talk', hls: 0, tags: 'sports, speech', countrycode: 'GB', country: 'UK' },
+      { stationuuid: 'lofi-1', url: 'https://radio.example/lofi', hls: 0, tags: 'lofi, ambient', countrycode: 'JP', country: 'Japan', bitrate: 128, lastcheckok: 1, votes: 20 },
+    ])) as unknown as typeof fetch;
+  const store = memoryStore();
+  try {
+    const pick = await shuffleStation(1, [], 'all', [], false, store, { mood: 'focus', curatedMode: true });
+    expect(pick.station?.id).toBe('lofi-1');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchStationById retrieves and formats station with dual-host failover', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    calls.push(u);
+    if (calls.length === 1) return new Response('err', { status: 502 });
+    return Response.json([
+      {
+        stationuuid: 'abc-123',
+        url: 'https://radio.example/abc',
+        hls: 0,
+        name: 'Midnight FM',
+        countrycode: 'JP',
+        country: 'Japan',
+        tags: 'jazz, night',
+        geo_lat: 35.68,
+        geo_long: 139.77,
+      },
+    ]);
+  }) as unknown as typeof fetch;
+  try {
+    const station = await fetchStationById('abc-123', true);
+    expect(station?.id).toBe('abc-123');
+    expect(station?.country).toBe('日本');
+    expect(station?.hasCoordinates).toBe(true);
+    expect(calls[0]).toContain('/json/stations/byuuid/abc-123');
+    expect(calls[1]).toContain('all.api.radio-browser.info/json/stations/byuuid/abc-123');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('tuneAtLocation picks from origin country and falls back to nearest countries', async () => {

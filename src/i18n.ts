@@ -42,6 +42,16 @@ export type TFunc = ReturnType<typeof createTranslator>;
 export const REGION_KEYS = ['all', 'asia', 'europe', 'africa', 'americas', 'oceania', 'antarctica'] as const;
 export const GENRE_KEYS = ['all', 'pop', 'jazz', 'classical', 'rock', 'electronic', 'news', 'folk'] as const;
 export const THEME_KEYS = ['jewel', 'soyuz', 'field', 'pure', 'matrix'] as const;
+export const MOOD_KEYS = ['night', 'sunset', 'focus'] as const;
+
+export function moodName(t: TFunc, k: string): string {
+  switch (k) {
+    case 'night': return t('mood-night');
+    case 'sunset': return t('mood-sunset');
+    case 'focus': return t('mood-focus');
+    default: return '';
+  }
+}
 
 export function regionName(t: TFunc, k: string): string {
   switch (k) {
