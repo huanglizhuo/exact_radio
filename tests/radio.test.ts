@@ -3,6 +3,7 @@ import {
   clearCaches,
   countriesInLocalHours,
   estimateLocalTime,
+  extractStationIdFromUrl,
   fetchStationById,
   isSomaStation,
   lastStation,
@@ -542,4 +543,18 @@ test('night and sunset moods filter countries against available Radio Browser co
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('extractStationIdFromUrl parses station and s query params across URL formats', () => {
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app?station=abc-123')).toBe('abc-123');
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app?s=xyz-789&utm=share')).toBe('xyz-789');
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app?station=first&s=second')).toBe('first');
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app?station=&s=fallback')).toBe('fallback');
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app?station=encoded%20id')).toBe('encoded id');
+  expect(extractStationIdFromUrl('/app?station=rel-id#hash')).toBe('rel-id');
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app')).toBe('');
+  expect(extractStationIdFromUrl('https://radio.clothpath.com/app?station=%20%20')).toBe('');
+  expect(extractStationIdFromUrl('')).toBe('');
+  expect(extractStationIdFromUrl(null)).toBe('');
+  expect(extractStationIdFromUrl(undefined)).toBe('');
 });

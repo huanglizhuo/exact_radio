@@ -19,7 +19,7 @@ on:
       version:
         description: Marketing version
         type: string
-        default: '1.0.4'
+        default: '1.0.5'
         required: true
       build_number:
         description: Integer versionCode

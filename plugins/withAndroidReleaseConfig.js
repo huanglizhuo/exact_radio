@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  AndroidConfig,
   createRunOncePlugin,
+  withAndroidManifest,
   withAppBuildGradle,
   withDangerousMod,
   withStringsXml,
@@ -82,6 +84,12 @@ const withAndroidReleaseConfig = (config) => {
       throw new Error(`Expected Groovy build.gradle, got ${modConfig.modResults.language}`);
     }
     modConfig.modResults.contents = configureReleaseSigning(modConfig.modResults.contents);
+    return modConfig;
+  });
+
+  config = withAndroidManifest(config, (modConfig) => {
+    const mainApplication = AndroidConfig.Manifest.getMainApplicationOrThrow(modConfig.modResults);
+    mainApplication.$['android:allowBackup'] = 'false';
     return modConfig;
   });
 

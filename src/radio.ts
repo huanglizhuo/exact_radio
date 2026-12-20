@@ -924,6 +924,21 @@ export async function loadPrefs(store: KVStore = getDefaultStore()): Promise<Pre
   }
 }
 
+export function extractStationIdFromUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    return (parsed.searchParams.get('station') || parsed.searchParams.get('s') || '').trim();
+  } catch {
+    const qIndex = url.indexOf('?');
+    if (qIndex === -1) return '';
+    const hashIndex = url.indexOf('#', qIndex);
+    const query = hashIndex === -1 ? url.slice(qIndex + 1) : url.slice(qIndex + 1, hashIndex);
+    const params = new URLSearchParams(query);
+    return (params.get('station') || params.get('s') || '').trim();
+  }
+}
+
 export async function savePrefs(prefs: Prefs, store: KVStore = getDefaultStore()): Promise<void> {
   await store.setItem(PREFS_KEY, JSON.stringify(prefs));
 }

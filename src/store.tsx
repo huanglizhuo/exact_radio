@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Platform, useColorScheme, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Linking, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import {
+  extractStationIdFromUrl,
   fetchStationById,
   lastStation,
   loadFavorites,
@@ -405,12 +406,6 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       if (alive) setFootprint(fp);
     }).catch(() => undefined);
 
-    let deepLinkId = '';
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.search) {
-      const params = new URLSearchParams(window.location.search);
-      deepLinkId = (params.get('station') || params.get('s') || '').trim();
-    }
-
     const restoreFallback = () => {
       lastStation(isZh).then((station) => {
         if (!alive || !station || currentRef.current || tuningRef.current) return;
@@ -422,7 +417,12 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     };
 
     let deepLinkController: AbortController | null = null;
-    if (deepLinkId) {
+    const applyInitialUrl = (rawUrl: string | null | undefined) => {
+      const deepLinkId = extractStationIdFromUrl(rawUrl);
+      if (!deepLinkId) {
+        restoreFallback();
+        return;
+      }
       deepLinkController = new AbortController();
       fetchStationById(deepLinkId, isZh, deepLinkController.signal).then((station) => {
         if (!alive || currentRef.current || tuningRef.current) return;
@@ -435,9 +435,21 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
         } else {
           restoreFallback();
         }
-      }).catch(() => restoreFallback());
+      }).catch(() => {
+        if (alive) restoreFallback();
+      });
+    };
+
+    if (Platform.OS === 'web') {
+      applyInitialUrl(typeof window !== 'undefined' ? window.location?.href : '');
     } else {
-      restoreFallback();
+      Linking.getInitialURL()
+        .then((initialUrl) => {
+          if (alive) applyInitialUrl(initialUrl);
+        })
+        .catch(() => {
+          if (alive) restoreFallback();
+        });
     }
     return () => {
       alive = false;
@@ -928,6 +940,33 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     },
     [abortActiveRequest, clearAim, startStation],
   );
+
+  const playStationRef = useRef(playStation);
+  playStationRef.current = playStation;
+
+  // Handle shared station deep links while the app is already running on native platforms.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let urlController: AbortController | null = null;
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      const stationId = extractStationIdFromUrl(url);
+      if (!stationId) return;
+      urlController?.abort();
+      const controller = new AbortController();
+      urlController = controller;
+      fetchStationById(stationId, isZh, controller.signal)
+        .then((station) => {
+          if (controller.signal.aborted || !station) return;
+          setSettingsOpen(false);
+          playStationRef.current(station);
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      urlController?.abort();
+      sub.remove();
+    };
+  }, [isZh]);
 
   const retry = useCallback(() => {
     const cur = currentRef.current;
