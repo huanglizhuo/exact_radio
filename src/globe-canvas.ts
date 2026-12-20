@@ -14,7 +14,11 @@ export function bindGlobeCanvas(canvas: HTMLCanvasElement, earthUrl: string, onR
   let raf = 0;
   let props: GlobeViewProps | undefined;
   let texture: SoyuzTexture | undefined;
-  let requestedTexture = false;
+  let textureLoaded = false;
+  let textureInFlight = false;
+  let textureAttempts = 0;
+  let textureRetryAt = 0;
+  const MAX_TEXTURE_RETRIES = 2;
 
   const paint = (time: number) => {
     raf = 0;
@@ -173,15 +177,28 @@ export function bindGlobeCanvas(canvas: HTMLCanvasElement, earthUrl: string, onR
 
   function update(next: GlobeViewProps) {
     props = next;
-    if (next.theme === 'soyuz' && !requestedTexture) {
-      requestedTexture = true;
-      loadSoyuzTexture(earthUrl).then(result => {
-        texture = result;
-        schedule();
-      }).catch(() => {
-        // The vector map remains available when the raster asset cannot be decoded.
-        requestedTexture = false;
-      });
+    if (
+      next.theme === 'soyuz' &&
+      !textureLoaded &&
+      !textureInFlight &&
+      textureAttempts < MAX_TEXTURE_RETRIES + 1 &&
+      Date.now() >= textureRetryAt
+    ) {
+      textureInFlight = true;
+      textureAttempts += 1;
+      loadSoyuzTexture(earthUrl)
+        .then((result) => {
+          textureInFlight = false;
+          if (!props) return;
+          texture = result;
+          textureLoaded = true;
+          schedule();
+        })
+        .catch(() => {
+          // The vector map remains available when the raster asset cannot be decoded.
+          textureInFlight = false;
+          textureRetryAt = Date.now() + 2000 * textureAttempts;
+        });
     }
     schedule();
   }

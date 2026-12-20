@@ -1,0 +1,121 @@
+name: Store release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Store platform
+        type: choice
+        options: [android]
+        default: android
+        required: true
+      operation:
+        description: Build, upload to Play closed testing (+ GitHub Release), publish existing Play APK, or promote to production
+        type: choice
+        options: [build, upload, publish-apk, submit]
+        required: true
+      version:
+        description: Marketing version
+        type: string
+        default: '1.0.4'
+        required: true
+      build_number:
+        description: Integer versionCode
+        type: string
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: airwave-store-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: [self-hosted, macOS, ARM64, airwave-store-mac]
+    timeout-minutes: 90
+    environment: airwave-stores
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Resolve release parameters
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            # Prior releases used versionCode up to 23 (and 24 for 1.0.4); offset safely above them.
+            build_number=$((GITHUB_RUN_NUMBER + 20))
+            operation="upload"
+            run_android="true"
+          else
+            version="${{ inputs.version }}"
+            build_number="${{ inputs.build_number }}"
+            operation="${{ inputs.operation }}"
+            run_android=$([[ "${{ inputs.platform }}" == "android" ]] && echo true || echo false)
+          fi
+          echo "APP_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "APP_BUILD_NUMBER=${build_number}" >> "$GITHUB_ENV"
+          echo "EXACT_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "EXACT_BUILD_NUMBER=${build_number}" >> "$GITHUB_ENV"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "operation=${operation}" >> "$GITHUB_OUTPUT"
+          echo "run_android=${run_android}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: version=${version} build=${build_number} operation=${operation} android=${run_android}"
+
+      - name: Install dependencies
+        if: steps.meta.outputs.run_android == 'true' && (steps.meta.outputs.operation == 'build' || steps.meta.outputs.operation == 'upload')
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+          npm ci
+
+      - name: Build signed Android bundle
+        if: steps.meta.outputs.run_android == 'true' && (steps.meta.outputs.operation == 'build' || steps.meta.outputs.operation == 'upload')
+        run: scripts/store-build.sh android
+
+      - name: Upload Android bundle to Google Play closed testing
+        if: steps.meta.outputs.run_android == 'true' && steps.meta.outputs.operation == 'upload'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.clothpath.airwave
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: alpha
+          status: completed
+
+      - name: Get short-lived Play publishing token
+        if: steps.meta.outputs.run_android == 'true' && (steps.meta.outputs.operation == 'upload' || steps.meta.outputs.operation == 'publish-apk' || steps.meta.outputs.operation == 'submit')
+        id: play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: /opt/homebrew/bin/python3 scripts/play-token.py
+
+      - name: Download Google Play-signed Universal APK and publish GitHub Release
+        if: steps.meta.outputs.run_android == 'true' && (steps.meta.outputs.operation == 'upload' || steps.meta.outputs.operation == 'publish-apk')
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:$PATH"
+          /opt/homebrew/bin/python3 scripts/fetch-play-apk.py
+          tag="v${APP_VERSION}"
+          title="Roam Radio v${APP_VERSION} (Build ${APP_BUILD_NUMBER})"
+          notes=$'漫游电台 / Roam Radio Android 正式签名直装包（Google Play App Signing Key 签名）。\n\nGoogle Play 正式上线后可直接从商店覆盖升级，无需卸载，本地收藏与足迹完整保留。\n\nSigned with Google Play App Signing Key — upgrades seamlessly to Google Play once live.'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist-store/RoamRadio.apk --clobber
+            gh release edit "$tag" --title "$title" --notes "$notes" --latest
+          else
+            gh release create "$tag" dist-store/RoamRadio.apk --title "$title" --notes "$notes" --latest
+          fi
+
+      - name: Promote tested Android build to production
+        if: steps.meta.outputs.run_android == 'true' && steps.meta.outputs.operation == 'submit'
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.play.outputs.access_token }}
+        run: /opt/homebrew/bin/python3 scripts/promote-play.py

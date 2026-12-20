@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { MOBILE_GLOBE_HTML } from './mobile-globe-html';
@@ -68,18 +68,28 @@ export function GlobeView({
   const frameRef = useRef(frame);
   frameRef.current = frame;
 
-  const pushFrame = (msg: string) => {
-    const bgOverride =
-      bgColor === 'transparent'
-        ? `document.documentElement.style.backgroundColor='transparent';document.body.style.backgroundColor='transparent';`
-        : '';
-    const js = `window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(msg)} }));${bgOverride}true;`;
-    webViewRef.current?.injectJavaScript(js);
-  };
+  const source = useMemo(() => ({ html: MOBILE_GLOBE_HTML }), []);
+
+  const pushFrame = useCallback(
+    (msg: string) => {
+      const bgOverride =
+        bgColor === 'transparent'
+          ? `document.documentElement.style.backgroundColor='transparent';document.body.style.backgroundColor='transparent';`
+          : `document.documentElement.style.backgroundColor=${JSON.stringify(bgColor || '')};document.body.style.backgroundColor=${JSON.stringify(bgColor || '')};`;
+      const js = `window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(msg)} }));${bgOverride}true;`;
+      webViewRef.current?.injectJavaScript(js);
+    },
+    [bgColor],
+  );
 
   useEffect(() => {
     if (readyRef.current) pushFrame(frame);
-  }, [frame]);
+  }, [frame, pushFrame]);
+
+  const handleShouldStartLoad = useCallback((request: { url: string }) => {
+    const url = request.url || '';
+    return url === '' || url === 'about:blank' || url.startsWith('data:');
+  }, []);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     const message = event.nativeEvent.data;
@@ -125,8 +135,9 @@ export function GlobeView({
     <View style={styles.container} accessibilityLabel={ariaLabel}>
       <WebView<{}>
         ref={webViewRef}
-        originWhitelist={['*']}
-        source={{ html: MOBILE_GLOBE_HTML }}
+        originWhitelist={['about:blank', 'data:*']}
+        onShouldStartLoadWithRequest={handleShouldStartLoad}
+        source={source}
         injectedJavaScriptBeforeContentLoaded={BRIDGE_JS}
         onMessage={handleMessage}
         scrollEnabled={false}

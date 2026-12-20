@@ -260,9 +260,45 @@ function randomIndex(length: number): number {
   return Math.floor(Math.random() * length);
 }
 
-async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+const MAX_COUNTRY_PAGES = 4;
+const writeQueues = new WeakMap<KVStore, Map<string, Promise<unknown>>>();
+
+function serializeByKey<T>(store: KVStore, key: string, fn: () => Promise<T>): Promise<T> {
+  let map = writeQueues.get(store);
+  if (!map) {
+    map = new Map();
+    writeQueues.set(store, map);
+  }
+  const prev = map.get(key) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  const tail = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  map.set(key, tail);
+  return next.finally(() => {
+    if (map!.get(key) === tail) map!.delete(key);
+  });
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    const err = new Error('The operation was aborted.');
+    err.name = 'AbortError';
+    throw err;
+  }
+}
+
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+  return Boolean(signal?.aborted) || (err as { name?: string } | null)?.name === 'AbortError';
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
+  throwIfAborted(signal);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     return await fetch(url, {
       headers: { 'User-Agent': UA },
@@ -270,14 +306,16 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
     });
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 
-async function getRows(path: string, timeoutMs: number): Promise<unknown[]> {
+async function getRows(path: string, timeoutMs: number, signal?: AbortSignal): Promise<unknown[]> {
+  throwIfAborted(signal);
   const first = base;
   const half = Math.max(500, Math.ceil(timeoutMs / 2));
   const attempt = async (b: string): Promise<unknown[]> => {
-    const response = await fetchWithTimeout(`${b}${path}`, half);
+    const response = await fetchWithTimeout(`${b}${path}`, half, signal);
     if (!response.ok) throw new Error(`The station index answered ${response.status}.`);
     const rows: unknown = await response.json();
     if (!Array.isArray(rows)) throw new Error('The station index did not return a list.');
@@ -285,30 +323,40 @@ async function getRows(path: string, timeoutMs: number): Promise<unknown[]> {
   };
   try {
     return await attempt(first);
-  } catch {
+  } catch (err) {
+    if (isAbortError(err, signal)) throw err;
+    throwIfAborted(signal);
     base = first === PRIMARY ? ALIAS : PRIMARY;
     return attempt(base);
   }
 }
 
-async function regionalCodes(regions: readonly string[]): Promise<string[]> {
-  const codes = Object.keys(catalog).filter((cc) => regions.includes(catalog[cc][0]));
-  if (!availableRegions || Date.now() >= availableRegions.expires) {
-    try {
-      const rows = await getRows('/json/countries?hidebroken=true', 3000);
-      const available = new Set<string>();
-      for (const row of rows) {
-        const entry = row as { iso_3166_1?: string; stationcount?: number } | null;
-        if (entry?.iso_3166_1 && Number(entry.stationcount) > 0) {
-          available.add(entry.iso_3166_1.toUpperCase());
-        }
-      }
-      availableRegions = { codes: available, expires: Date.now() + 15 * 60_000 };
-    } catch {
-      return codes;
-    }
+async function loadAvailableCountryCodes(signal?: AbortSignal): Promise<Set<string> | null> {
+  if (availableRegions && Date.now() < availableRegions.expires) {
+    return availableRegions.codes;
   }
-  return codes.filter((cc) => availableRegions!.codes.has(cc));
+  try {
+    const rows = await getRows('/json/countries?hidebroken=true', 3000, signal);
+    const available = new Set<string>();
+    for (const row of rows) {
+      const entry = row as { iso_3166_1?: string; stationcount?: number } | null;
+      if (entry?.iso_3166_1 && Number(entry.stationcount) > 0) {
+        available.add(entry.iso_3166_1.toUpperCase());
+      }
+    }
+    availableRegions = { codes: available, expires: Date.now() + 15 * 60_000 };
+    return available;
+  } catch (err) {
+    if (isAbortError(err, signal)) throw err;
+    return null;
+  }
+}
+
+async function regionalCodes(regions: readonly string[], signal?: AbortSignal): Promise<string[]> {
+  const codes = Object.keys(catalog).filter((cc) => regions.includes(catalog[cc][0]));
+  const available = await loadAvailableCountryCodes(signal);
+  if (!available) return codes;
+  return codes.filter((cc) => available.has(cc));
 }
 
 export function toCandidates(rows: unknown[]): Candidate[] {
@@ -479,16 +527,18 @@ export async function markBroken(
   if (!id || code === 'not-allowed') return;
   const ts = now > 0 ? now : Date.now();
   const ttl = code === 'decode' || code === 'src-not-supported' ? BROKEN_HARD_TTL_MS : BROKEN_SOFT_TTL_MS;
-  const existing = await readBrokenEntries(store, ts);
-  const next = [{ id, until: ts + ttl }, ...existing.filter((e) => e.id !== id)].slice(0, BROKEN_LIMIT);
-  await writeBrokenEntries(store, next);
+  await serializeByKey(store, BROKEN_KEY, async () => {
+    const existing = await readBrokenEntries(store, ts);
+    const next = [{ id, until: ts + ttl }, ...existing.filter((e) => e.id !== id)].slice(0, BROKEN_LIMIT);
+    await writeBrokenEntries(store, next);
+  });
 }
 
 export function reportClick(id: string): void {
   fetchWithTimeout(`${base}/json/url/${encodeURIComponent(id)}`, 5000).catch(() => undefined);
 }
 
-async function countryStations(cc: string, excluded: Set<string>): Promise<Candidate[]> {
+async function countryStations(cc: string, excluded: Set<string>, signal?: AbortSignal): Promise<Candidate[]> {
   const pageSize = 50;
   for (const [key, entry] of aimCountryCache) {
     if (Date.now() - entry.at >= AIM_CACHE_TTL_MS) aimCountryCache.delete(key);
@@ -498,14 +548,17 @@ async function countryStations(cc: string, excluded: Set<string>): Promise<Candi
     page = { at: Date.now(), rows: [], offset: 0, done: false, sampled: false };
     aimCountryCache.set(cc, page);
   }
+  let pagesFetched = 0;
   for (;;) {
+    throwIfAborted(signal);
     const eligible = page.rows.filter((station) => !excluded.has(station.id));
-    if (eligible.length || page.done) return eligible;
+    if (eligible.length || page.done || pagesFetched >= MAX_COUNTRY_PAGES) return eligible;
     const offset = page.offset;
     const sampled = page.sampled;
     const order = sampled ? 'name' : 'random';
     const query = `countrycode=${encodeURIComponent(cc)}&hidebroken=true&is_https=true&order=${order}&limit=${pageSize}&offset=${offset}`;
-    const rows = await getRows(`/json/stations/search?${query}`, 20_000);
+    const rows = await getRows(`/json/stations/search?${query}`, 20_000, signal);
+    pagesFetched += 1;
     if (sampled !== page.sampled || offset !== page.offset) continue;
     const seen = new Set(page.rows.map((station) => station.id));
     for (const station of toCandidates(rows)) {
@@ -524,6 +577,7 @@ export interface ShuffleOptions {
   curatedMode?: boolean;
   mood?: MoodPreset;
   now?: Date;
+  signal?: AbortSignal;
 }
 
 export async function shuffleStation(
@@ -538,17 +592,29 @@ export async function shuffleStation(
   const curatedMode = options.curatedMode ?? true;
   const mood: MoodPreset = options.mood ?? '';
   const now = options.now ?? new Date();
+  const signal = options.signal;
+
+  if (signal?.aborted) return { rev, station: null, note: 'offline' };
 
   let codes: string[] = [];
-  if (mood === 'night') {
-    const nightCodes = countriesInLocalHours(22, 3.5, now);
-    codes = nightCodes;
-  } else if (mood === 'sunset') {
-    const sunsetCodes = countriesInLocalHours(17.5, 20, now);
-    codes = sunsetCodes;
-  } else if (regionKeys.length) {
-    codes = await regionalCodes(regionKeys);
-    if (!codes.length) return { rev, station: null, note: 'empty' };
+  try {
+    if (mood === 'night' || mood === 'sunset') {
+      const moodCodes =
+        mood === 'night' ? countriesInLocalHours(22, 3.5, now) : countriesInLocalHours(17.5, 20, now);
+      const available = await loadAvailableCountryCodes(signal);
+      if (available) {
+        const filtered = moodCodes.filter((cc) => available.has(cc));
+        codes = filtered.length ? filtered : moodCodes;
+      } else {
+        codes = moodCodes;
+      }
+    } else if (regionKeys.length) {
+      codes = await regionalCodes(regionKeys, signal);
+      if (!codes.length) return { rev, station: null, note: 'empty' };
+    }
+  } catch (err) {
+    if (isAbortError(err, signal)) return { rev, station: null, note: 'offline' };
+    return { rev, station: null, note: 'offline' };
   }
 
   const excluded = new Set(exclude.filter(Boolean));
@@ -574,7 +640,7 @@ export async function shuffleStation(
     let query = `hidebroken=true&is_https=true&order=random&limit=${cc ? 30 : 80}`;
     if (cc) query += `&countrycode=${encodeURIComponent(cc)}`;
     if (searchTag) query += `&tag=${encodeURIComponent(searchTag)}`;
-    return toCandidates(await getRows(`/json/stations/search?${query}`, budgets[call++] ?? 2000));
+    return toCandidates(await getRows(`/json/stations/search?${query}`, budgets[call++] ?? 2000, signal));
   };
 
   const drawFromRegion = async (searchTag: string, draws: number): Promise<Candidate | null> => {
@@ -630,11 +696,15 @@ export async function shuffleStation(
   }
 }
 
-export async function fetchStationById(id: string, zh: boolean): Promise<Station | null> {
+export async function fetchStationById(
+  id: string,
+  zh: boolean,
+  signal?: AbortSignal,
+): Promise<Station | null> {
   const clean = id.trim();
   if (!clean) return null;
   try {
-    const rows = await getRows(`/json/stations/byuuid/${encodeURIComponent(clean)}`, 6000);
+    const rows = await getRows(`/json/stations/byuuid/${encodeURIComponent(clean)}`, 6000, signal);
     const candidates = toCandidates(rows);
     if (!candidates.length) return null;
     return selectedStation(candidates[0], zh);
@@ -658,13 +728,16 @@ export async function tuneAtLocation(
   exclude: readonly string[],
   zh: boolean,
   store: KVStore = getDefaultStore(),
+  signal?: AbortSignal,
 ): Promise<DialPick> {
+  if (signal?.aborted) return { rev, station: null, note: 'offline' };
   const excluded = await readBrokenIds(store);
   for (const id of exclude) excluded.add(id);
   const countries = nearby ? nearestCountries(lat, lon, origin, 10) : [origin];
   try {
     for (const cc of countries) {
-      const eligible = await countryStations(cc, excluded);
+      throwIfAborted(signal);
+      const eligible = await countryStations(cc, excluded, signal);
       if (eligible.length) {
         const station = selectedStation(eligible[randomIndex(eligible.length)], zh);
         return { rev, station, note: nearby ? 'nearby' : 'ok' };
@@ -693,26 +766,33 @@ export async function setFavorite(
   station: Station,
   favorited: boolean,
   store: KVStore = getDefaultStore(),
+  zh?: boolean,
 ): Promise<Station[]> {
-  const kept = await loadFavorites(undefined, store);
-  const existing = kept.findIndex((item) => item.id === station.id);
-  if (favorited !== (existing >= 0)) {
-    if (favorited) kept.unshift(station);
-    else kept.splice(existing, 1);
-    await store.setItem(FAVORITES_KEY, JSON.stringify(kept));
-  }
-  return kept;
+  return serializeByKey(store, FAVORITES_KEY, async () => {
+    const kept = await loadFavorites(zh, store);
+    const existing = kept.findIndex((item) => item.id === station.id);
+    if (favorited !== (existing >= 0)) {
+      if (favorited) kept.unshift(zh === undefined ? station : repairStation(station, zh) ?? station);
+      else kept.splice(existing, 1);
+      await store.setItem(FAVORITES_KEY, JSON.stringify(kept));
+    }
+    return kept;
+  });
 }
 
 type RecentEntry = { station: Station; at: number };
 
 async function readHistorySnapshot(store: KVStore) {
-  const raw = await readJson<unknown>(store, RECENT_KEY);
-  if (raw === null) return { rows: [] as unknown[], stationIds: undefined, countryCodes: undefined };
-  const snapshot = raw as { recent?: unknown; stationIds?: unknown; countryCodes?: unknown } | null;
-  const rows = Array.isArray(raw) ? raw : snapshot?.recent;
-  if (!Array.isArray(rows)) throw new Error('Unrecognized listening history');
-  return { rows, stationIds: snapshot?.stationIds, countryCodes: snapshot?.countryCodes };
+  try {
+    const raw = await readJson<unknown>(store, RECENT_KEY);
+    if (raw === null) return { rows: [] as unknown[], stationIds: undefined, countryCodes: undefined };
+    const snapshot = raw as { recent?: unknown; stationIds?: unknown; countryCodes?: unknown } | null;
+    const rows = Array.isArray(raw) ? raw : snapshot?.recent;
+    if (!Array.isArray(rows)) return { rows: [] as unknown[], stationIds: undefined, countryCodes: undefined };
+    return { rows, stationIds: snapshot?.stationIds, countryCodes: snapshot?.countryCodes };
+  } catch {
+    return { rows: [] as unknown[], stationIds: undefined, countryCodes: undefined };
+  }
 }
 
 async function readHistory(store: KVStore, zh?: boolean) {
@@ -791,22 +871,26 @@ export async function pushRecent(
   now = Date.now(),
   store: KVStore = getDefaultStore(),
 ): Promise<void> {
-  const { recent: entries, stationIds, countryCodes } = await readHistory(store);
-  const next = [{ station, at: now }, ...entries.filter((e) => e.station.id !== station.id)].slice(0, RECENT_LIMIT);
-  stationIds.add(station.id);
-  if (/^[A-Z]{2}$/.test(station.countryCode)) countryCodes.add(station.countryCode);
-  await store.setItem(
-    RECENT_KEY,
-    JSON.stringify({ recent: next, stationIds: [...stationIds], countryCodes: [...countryCodes] }),
-  );
-  // Exonerate station from broken cache once playback succeeds.
-  const broken = await readBrokenEntries(store, now > 0 ? now : Date.now());
-  if (broken.some((b) => b.id === station.id)) {
-    await writeBrokenEntries(
-      store,
-      broken.filter((b) => b.id !== station.id),
+  await serializeByKey(store, RECENT_KEY, async () => {
+    const { recent: entries, stationIds, countryCodes } = await readHistory(store);
+    const next = [{ station, at: now }, ...entries.filter((e) => e.station.id !== station.id)].slice(0, RECENT_LIMIT);
+    stationIds.add(station.id);
+    if (/^[A-Z]{2}$/.test(station.countryCode)) countryCodes.add(station.countryCode);
+    await store.setItem(
+      RECENT_KEY,
+      JSON.stringify({ recent: next, stationIds: [...stationIds], countryCodes: [...countryCodes] }),
     );
-  }
+  });
+  // Exonerate station from broken cache once playback succeeds.
+  await serializeByKey(store, BROKEN_KEY, async () => {
+    const broken = await readBrokenEntries(store, now > 0 ? now : Date.now());
+    if (broken.some((b) => b.id === station.id)) {
+      await writeBrokenEntries(
+        store,
+        broken.filter((b) => b.id !== station.id),
+      );
+    }
+  });
   reportClick(station.id);
 }
 

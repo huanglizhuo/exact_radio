@@ -30,10 +30,23 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
   const staticPlayer = useAudioPlayer(STATIC_ASSET, { updateInterval: 500 });
   const cbRef = useRef(cb);
   cbRef.current = cb;
-  const attemptRef = useRef(input.attempt);
-  attemptRef.current = input.attempt;
+  const activeAttemptRef = useRef(0);
+  const switchingRef = useRef(false);
   const loadedKeyRef = useRef('');
   const wasPlayingRef = useRef(false);
+  const lockScreenActiveRef = useRef(false);
+  const metadataRef = useRef({
+    title: input.title,
+    artist: input.artist,
+    albumTitle: input.album,
+    artworkUrl: input.artwork || undefined,
+  });
+  metadataRef.current = {
+    title: input.title,
+    artist: input.artist,
+    albumTitle: input.album,
+    artworkUrl: input.artwork || undefined,
+  };
 
   // Configure background playback once.
   useEffect(() => {
@@ -49,15 +62,42 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
     staticPlayer.loop = true;
   }, [staticPlayer]);
 
+  // Clear lock screen controls on unmount.
+  useEffect(() => {
+    return () => {
+      lockScreenActiveRef.current = false;
+      try {
+        player.clearLockScreenControls();
+      } catch {
+        // ignore
+      }
+    };
+  }, [player]);
+
   // Listen to player status updates.
   useEffect(() => {
     const sub = player.addListener('playbackStatusUpdate', (status) => {
-      const attempt = attemptRef.current;
+      const attempt = activeAttemptRef.current;
+      if (attempt <= 0) return;
+
       if (status.error) {
+        switchingRef.current = false;
         wasPlayingRef.current = false;
         cbRef.current.onError(attempt, 'network');
         return;
       }
+
+      // While replacing the source, ignore stale playing/finished events from the previous stream
+      // until the player reports a non-playing state (paused, loading, or buffering).
+      if (switchingRef.current) {
+        if (status.didJustFinish || status.playing) return;
+        switchingRef.current = false;
+        if (status.isBuffering) {
+          cbRef.current.onWaiting(attempt);
+        }
+        return;
+      }
+
       if (status.didJustFinish) {
         wasPlayingRef.current = false;
         cbRef.current.onEnded(attempt);
@@ -76,13 +116,16 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
     return () => sub.remove();
   }, [player]);
 
-  // Update main stream source & transport.
+  // Update main stream source & transport (decoupled from metadata updates).
   useEffect(() => {
-    const { src, attempt, wantPlay, title, artist, album, artwork } = input;
+    const { src, attempt, wantPlay } = input;
     if (!src || attempt <= 0) {
+      switchingRef.current = false;
+      activeAttemptRef.current = 0;
       if (loadedKeyRef.current) {
         loadedKeyRef.current = '';
         wasPlayingRef.current = false;
+        lockScreenActiveRef.current = false;
         try {
           player.pause();
           player.clearLockScreenControls();
@@ -94,11 +137,18 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
     }
     const key = `${attempt}|${src}`;
     if (loadedKeyRef.current !== key) {
+      const hadPrevious = loadedKeyRef.current !== '';
       loadedKeyRef.current = key;
       wasPlayingRef.current = false;
+      switchingRef.current = hadPrevious;
+      activeAttemptRef.current = attempt;
       try {
+        if (hadPrevious) {
+          player.pause();
+        }
         player.replace({ uri: src });
       } catch {
+        switchingRef.current = false;
         cbRef.current.onError(attempt, 'network');
         return;
       }
@@ -106,18 +156,38 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
     try {
       if (wantPlay) {
         player.play();
-        player.setActiveForLockScreen(
-          true,
-          { title, artist, albumTitle: album, artworkUrl: artwork || undefined },
-          { showSeekBackward: false, showSeekForward: false },
-        );
+        if (!lockScreenActiveRef.current) {
+          // expo-audio AudioPlayer has no next-track event listener (trackChanged is AudioPlaylist-only),
+          // so only live-stream seek controls are configured here.
+          player.setActiveForLockScreen(true, metadataRef.current, {
+            showSeekBackward: false,
+            showSeekForward: false,
+            isLiveStream: true,
+          });
+          lockScreenActiveRef.current = true;
+        }
       } else {
         player.pause();
       }
     } catch {
       cbRef.current.onError(attempt, 'other');
     }
-  }, [player, input.src, input.attempt, input.wantPlay, input.title, input.artist, input.album, input.artwork]);
+  }, [player, input.src, input.attempt, input.wantPlay]);
+
+  // Update lock screen metadata without re-triggering transport play/pause.
+  useEffect(() => {
+    if (!input.src || !input.wantPlay || !lockScreenActiveRef.current) return;
+    try {
+      player.updateLockScreenMetadata({
+        title: input.title,
+        artist: input.artist,
+        albumTitle: input.album,
+        artworkUrl: input.artwork || undefined,
+      });
+    } catch {
+      // ignore
+    }
+  }, [player, input.src, input.wantPlay, input.title, input.artist, input.album, input.artwork]);
 
   // Volume / mute.
   useEffect(() => {

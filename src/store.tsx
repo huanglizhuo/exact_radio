@@ -23,6 +23,7 @@ export type BookTab = 'favorites' | 'history';
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'reconnecting' | 'failed';
 
 const AIM_ATTEMPT_LIMIT = 5;
+const RECONNECT_DELAYS_MS = [1500, 3000, 5000] as const;
 const EMPTY_FOOTPRINT: Footprint = { latest: null, countryCount: 0, stationCount: 0, countries: [], recent: [] };
 
 export interface ToastState {
@@ -63,7 +64,7 @@ export interface RadioContextValue {
   toggleCuratedMode: () => void;
   // Sleep timer
   sleepEndsAt: number | null;
-  sleepRemainingMs: number;
+  sleepPresetMinutes: number | null;
   setSleepTimer: (minutes: number | null) => void;
   // Player state
   current: Station | null;
@@ -132,6 +133,64 @@ export interface RadioContextValue {
 }
 
 const RadioContext = createContext<RadioContextValue | null>(null);
+const SleepCountdownContext = createContext<number>(0);
+
+export function useSleepCountdown(): number {
+  return useContext(SleepCountdownContext);
+}
+
+function SleepCountdownProvider({
+  sleepEndsAt,
+  onExpire,
+  onFadeFactor,
+  children,
+}: {
+  sleepEndsAt: number | null;
+  onExpire: () => void;
+  onFadeFactor: (factor: number) => void;
+  children: React.ReactNode;
+}) {
+  const [remainingMs, setRemainingMs] = useState(0);
+  const lastFadeRef = useRef(1);
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
+  const onFadeFactorRef = useRef(onFadeFactor);
+  onFadeFactorRef.current = onFadeFactor;
+
+  useEffect(() => {
+    if (sleepEndsAt === null) {
+      setRemainingMs(0);
+      if (lastFadeRef.current !== 1) {
+        lastFadeRef.current = 1;
+        onFadeFactorRef.current(1);
+      }
+      return;
+    }
+    const tick = () => {
+      const rem = sleepEndsAt - Date.now();
+      if (rem <= 0) {
+        setRemainingMs(0);
+        if (lastFadeRef.current !== 1) {
+          lastFadeRef.current = 1;
+          onFadeFactorRef.current(1);
+        }
+        onExpireRef.current();
+      } else {
+        setRemainingMs(rem);
+        const factor = rem <= 15_000 ? Math.max(0, rem / 15_000) : 1;
+        if (factor !== lastFadeRef.current) {
+          lastFadeRef.current = factor;
+          onFadeFactorRef.current(factor);
+        }
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [sleepEndsAt]);
+
+  return <SleepCountdownContext.Provider value={remainingMs}>{children}</SleepCountdownContext.Provider>;
+}
 
 export function useRadio(): RadioContextValue {
   const ctx = useContext(RadioContext);
@@ -179,7 +238,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const [curatedMode, setCuratedMode] = useState(true);
   const [mood, setMood] = useState<MoodPreset>('');
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
-  const [sleepRemainingMs, setSleepRemainingMs] = useState(0);
+  const [sleepPresetMinutes, setSleepPresetMinutes] = useState<number | null>(null);
+  const [sleepFadeFactor, setSleepFadeFactor] = useState(1);
 
   // Library data
   const [favorites, setFavorites] = useState<Station[]>([]);
@@ -266,13 +326,26 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   moodRef.current = mood;
   const namedPlaybackRef = useRef(namedPlayback);
   namedPlaybackRef.current = namedPlayback;
-  const silentRetriesRef = useRef(0);
   const globeAimingRef = useRef(globeAiming);
   globeAimingRef.current = globeAiming;
   const reconnectTryRef = useRef(0);
   reconnectTryRef.current = reconnectTry;
   const mediaRevRef = useRef(0);
   mediaRevRef.current = mediaRev;
+  const abortRef = useRef<AbortController | null>(null);
+
+  const abortActiveRequest = useCallback(() => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortActiveRequest();
+    };
+  }, [abortActiveRequest]);
 
   const showToast = useCallback((text: string, action: '' | 'retune' | 'filters' = '') => {
     toastRevRef.current += 1;
@@ -348,8 +421,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => undefined);
     };
 
+    let deepLinkController: AbortController | null = null;
     if (deepLinkId) {
-      fetchStationById(deepLinkId, isZh).then((station) => {
+      deepLinkController = new AbortController();
+      fetchStationById(deepLinkId, isZh, deepLinkController.signal).then((station) => {
         if (!alive || currentRef.current || tuningRef.current) return;
         if (station) {
           setCurrent(station);
@@ -364,7 +439,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     } else {
       restoreFallback();
     }
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      deepLinkController?.abort();
+    };
   }, [isZh, utcOffset, reloadFavorites]);
 
   // Derived states
@@ -389,15 +467,17 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     : '';
   const playStatic = tuningStatic && !aimEmpty && (scanning || buffering) && !staticTimedOut && !muted && radioVisible;
 
+  const reconnectingActive = wantPlay && (status === 'reconnecting' || (status === 'loading' && reconnectTry > 0));
+
   const lampColor: 'brand' | 'amber' | 'lampIdle' =
-    playing && !tuning ? 'brand' : tuning || buffering || status === 'reconnecting' ? 'amber' : 'lampIdle';
+    playing && !tuning ? 'brand' : tuning || buffering || reconnectingActive ? 'amber' : 'lampIdle';
 
   const statusLabel =
     tuning || autoPending
       ? t('status-tuning')
       : !hasCurrent
       ? t('status-standby')
-      : status === 'reconnecting'
+      : reconnectingActive
       ? t('status-reconnecting')
       : status === 'loading'
       ? t('status-buffering')
@@ -416,7 +496,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       ? ''
       : failedPlayer
       ? t('row-failed')
-      : buffering || status === 'reconnecting'
+      : buffering || reconnectingActive
       ? t('row-connecting')
       : '';
 
@@ -444,45 +524,30 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       ? t('tuning-nearby', { country: aimOriginLabel, count: String(aimAttempt) })
       : t('tuning-country', { country: aimOriginLabel, attempt: String(aimAttempt), count: String(AIM_ATTEMPT_LIMIT) });
 
-  // Sleep timer countdown (1s tick + 15s linear volume fade-out).
-  useEffect(() => {
-    if (sleepEndsAt === null) {
-      setSleepRemainingMs(0);
-      return;
-    }
-    const tick = () => {
-      const rem = sleepEndsAt - Date.now();
-      if (rem <= 0) {
-        setSleepEndsAt(null);
-        setSleepRemainingMs(0);
-        setWantPlay(false);
-        setStatus('paused');
-        setTuning(false);
-        setAutoPending(false);
-      } else {
-        setSleepRemainingMs(rem);
-      }
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [sleepEndsAt]);
+  const handleSleepExpire = useCallback(() => {
+    setSleepEndsAt(null);
+    setSleepPresetMinutes(null);
+    setSleepFadeFactor(1);
+    setWantPlay(false);
+    setStatus('paused');
+    setReconnectTry(0);
+    setTuning(false);
+    setAutoPending(false);
+  }, []);
 
   const setSleepTimer = useCallback((minutes: number | null) => {
     if (minutes === null || minutes <= 0) {
       setSleepEndsAt(null);
-      setSleepRemainingMs(0);
+      setSleepPresetMinutes(null);
+      setSleepFadeFactor(1);
     } else {
-      const endsAt = Date.now() + minutes * 60_000;
-      setSleepEndsAt(endsAt);
-      setSleepRemainingMs(minutes * 60_000);
+      setSleepEndsAt(Date.now() + minutes * 60_000);
+      setSleepPresetMinutes(minutes);
+      setSleepFadeFactor(1);
     }
   }, []);
 
-  const effectiveVolume =
-    sleepEndsAt !== null && sleepRemainingMs > 0 && sleepRemainingMs <= 15_000
-      ? Math.round(volume * (sleepRemainingMs / 15_000))
-      : volume;
+  const effectiveVolume = sleepEndsAt !== null ? Math.round(volume * sleepFadeFactor) : volume;
 
   // Static sound timeout (2.8s)
   useEffect(() => {
@@ -491,69 +556,50 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [playStatic, staticRev]);
 
-  // 6-second auto-skip watchdog for non-manual shuffle/aim picks (max 2 consecutive silent retries).
+  // Unified stream startup timeout: 6s for auto-shuffled/aimed picks, 8s for manual picks.
+  // Always goes through playbackFailed so cur.fallback is tried before consuming retry budget.
   useEffect(() => {
-    if (!wantPlay || status !== 'loading' || tuning || autoPending || namedPlayback) return;
+    if (!wantPlay || status !== 'loading' || tuning || autoPending) return;
     const rev = mediaRev;
+    const timeoutMs = namedPlayback ? 8000 : 6000;
     const timer = setTimeout(() => {
       if (
-        !wantPlayRef.current ||
-        statusRef.current !== 'loading' ||
-        mediaRevRef.current !== rev ||
-        tuningRef.current ||
-        autoPendingRef.current ||
-        namedPlaybackRef.current
+        wantPlayRef.current &&
+        statusRef.current === 'loading' &&
+        mediaRevRef.current === rev &&
+        !tuningRef.current &&
+        !autoPendingRef.current
       ) {
-        return;
-      }
-      const cur = currentRef.current;
-      if (cur) {
-        markBroken(cur.id, 'timeout').catch(() => undefined);
-      }
-      if (silentRetriesRef.current < 2) {
-        silentRetriesRef.current += 1;
-        if (aimModeRef.current) {
-          runAimSweepRef.current(
-            aimLatRef.current,
-            aimLonRef.current,
-            aimOriginCcRef.current,
-            aimOriginLabelRef.current,
-            aimNearbyRef.current,
-            aimAttemptRef.current,
-            attemptedRef.current,
-          );
-        } else {
-          runShuffleSweepRef.current(attemptedRef.current);
-        }
-      }
-    }, 6000);
-    return () => clearTimeout(timer);
-  }, [wantPlay, status, tuning, autoPending, namedPlayback, mediaRev]);
-
-  // Stream startup timeout (8s)
-  useEffect(() => {
-    if (!wantPlay || status !== 'loading') return;
-    const rev = mediaRev;
-    const timer = setTimeout(() => {
-      if (wantPlayRef.current && statusRef.current === 'loading' && mediaRevRef.current === rev) {
         playbackFailedRef.current(rev, 'network');
       }
-    }, 8000);
+    }, timeoutMs);
     return () => clearTimeout(timer);
-  }, [wantPlay, status, mediaRev]);
+  }, [wantPlay, status, mediaRev, tuning, autoPending, namedPlayback]);
 
-  // Reconnect timer (1.5s)
+  // Reconnect backoff timer (1.5s -> 3s -> 5s), then transitions to 'loading' so the
+  // startup timeout and fallback handling apply normally to each reconnect attempt.
   useEffect(() => {
     if (status !== 'reconnecting' || !wantPlay) return;
+    const attemptIndex = reconnectTryRef.current;
+    const delay = RECONNECT_DELAYS_MS[attemptIndex] ?? 5000;
     const timer = setTimeout(() => {
       if (statusRef.current !== 'reconnecting' || !wantPlayRef.current) return;
-      if (reconnectTryRef.current >= 3) {
-        replacementOrStopRef.current('network');
+      if (reconnectTryRef.current >= RECONNECT_DELAYS_MS.length) {
+        const cur = currentRef.current;
+        if (cur && !triedFallbackRef.current && cur.fallback && cur.fallback !== cur.stream) {
+          setTriedFallback(true);
+          setReconnectTry(0);
+          setStatus('loading');
+          setMediaRev((n) => n + 1);
+        } else {
+          replacementOrStopRef.current('network');
+        }
       } else {
         setReconnectTry((n) => n + 1);
+        setStatus('loading');
         setMediaRev((n) => n + 1);
       }
-    }, 1500);
+    }, delay);
     return () => clearTimeout(timer);
   }, [status, wantPlay, reconnectTry]);
 
@@ -612,6 +658,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const pausePlayback = useCallback(() => {
     setWantPlay(false);
     setStatus('paused');
+    setReconnectTry(0);
     setTuning(false);
     setAutoPending(false);
   }, []);
@@ -646,6 +693,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
 
   const runShuffleSweep = useCallback(
     async (exclude: string[]) => {
+      abortActiveRequest();
+      const controller = new AbortController();
+      abortRef.current = controller;
       clearToast();
       clearAim();
       setGlobeAiming(false);
@@ -657,8 +707,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       const pick = await shuffleStation(rev, [], 'all', exclude, isZh, undefined, {
         curatedMode: curatedModeRef.current,
         mood: moodRef.current,
+        signal: controller.signal,
       });
-      if (dialRevRef.current !== rev) return;
+      if (abortRef.current === controller) abortRef.current = null;
+      if (dialRevRef.current !== rev || controller.signal.aborted) return;
       setTuning(false);
       if (pick.station) {
         startStation(pick.station, attemptedRef.current);
@@ -669,18 +721,22 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
         failedSweep(pick.note, false, false, 1, '');
       }
     },
-    [clearToast, clearAim, isZh, startStation, showToast, t, failedSweep],
+    [abortActiveRequest, clearToast, clearAim, isZh, startStation, showToast, t, failedSweep],
   );
 
   const runAimSweep = useCallback(
     async (lat: number, lon: number, cc: string, label: string, nearby: boolean, attempt: number, exclude: string[]) => {
+      abortActiveRequest();
+      const controller = new AbortController();
+      abortRef.current = controller;
       setStaticTimedOut(false);
       setStaticRev((n) => n + 1);
       setTuning(true);
       const rev = ++dialRevRef.current;
       setDialRev(rev);
-      const pick = await tuneAtLocation(rev, lat, lon, cc, nearby, exclude, isZh);
-      if (dialRevRef.current !== rev) return;
+      const pick = await tuneAtLocation(rev, lat, lon, cc, nearby, exclude, isZh, undefined, controller.signal);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (dialRevRef.current !== rev || controller.signal.aborted) return;
       setTuning(false);
       if (pick.station) {
         startStation(pick.station, attemptedRef.current);
@@ -692,17 +748,11 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
         failedSweep(pick.note, true, nearby, attempt, label);
       }
     },
-    [isZh, startStation, showToast, t, failedSweep],
+    [abortActiveRequest, isZh, startStation, showToast, t, failedSweep],
   );
-
-  const runShuffleSweepRef = useRef(runShuffleSweep);
-  runShuffleSweepRef.current = runShuffleSweep;
-  const runAimSweepRef = useRef(runAimSweep);
-  runAimSweepRef.current = runAimSweep;
 
   const tune = useCallback(() => {
     if (shuffleLocked) return;
-    silentRetriesRef.current = 0;
     setNamedPlayback(false);
     setAutoPending(false);
     setAutoLeft(2);
@@ -715,6 +765,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     (code: string) => {
       setStatus('failed');
       setErrorCode(code);
+      setReconnectTry(0);
       const cur = currentRef.current;
       if (cur && code !== 'not-allowed') {
         markBroken(cur.id, code).catch(() => undefined);
@@ -737,19 +788,18 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       if (code === 'not-allowed') {
         setStatus('failed');
         setErrorCode(code);
+        setReconnectTry(0);
         setWantPlay(false);
         return;
       }
-      if (statusRef.current !== 'reconnecting' || code !== 'network') {
-        const cur = currentRef.current;
-        if (cur && !triedFallbackRef.current && cur.fallback && cur.fallback !== cur.stream) {
-          setTriedFallback(true);
-          setStatus('loading');
-          setReconnectTry(0);
-          setMediaRev((n) => n + 1);
-        } else {
-          replacementOrStop(code);
-        }
+      const cur = currentRef.current;
+      if (cur && !triedFallbackRef.current && cur.fallback && cur.fallback !== cur.stream) {
+        setTriedFallback(true);
+        setStatus('loading');
+        setReconnectTry(0);
+        setMediaRev((n) => n + 1);
+      } else {
+        replacementOrStop(code);
       }
     },
     [replacementOrStop],
@@ -797,6 +847,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
 
   const cancelAim = useCallback(() => {
     const pauseCandidate = !tuningRef.current && !!currentRef.current && wantPlayRef.current && !autoPendingRef.current;
+    abortActiveRequest();
     abandonAimCandidate();
     dialRevRef.current += 1;
     setDialRev(dialRevRef.current);
@@ -804,7 +855,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     if (pauseCandidate) pausePlayback();
     clearAim();
     clearToast();
-  }, [abandonAimCandidate, pausePlayback, clearAim, clearToast]);
+  }, [abortActiveRequest, abandonAimCandidate, pausePlayback, clearAim, clearToast]);
 
   const searchNearby = useCallback(() => {
     abandonAimCandidate();
@@ -825,11 +876,12 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     setGlobeAiming(true);
     setGlobeDragged(true);
     if (aimModeRef.current) {
+      abortActiveRequest();
       dialRevRef.current += 1;
       setTuning(false);
     }
     setAutoPending(false);
-  }, []);
+  }, [abortActiveRequest]);
 
   const cancelGlobeAim = useCallback(() => {
     setGlobeAiming(false);
@@ -845,7 +897,6 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       abandonAimCandidate();
       clearToast();
       setNamedPlayback(false);
-      silentRetriesRef.current = 0;
       setAutoPending(false);
       setAutoLeft(2);
       attemptedRef.current = [];
@@ -866,22 +917,21 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
 
   const playStation = useCallback(
     (s: Station) => {
+      abortActiveRequest();
       if (tuningRef.current) dialRevRef.current += 1;
       setRelaxedGenre(false);
       clearAim();
       setNamedPlayback(true);
-      silentRetriesRef.current = 0;
       setAutoLeft(0);
       setLibraryOpen(false);
       startStation(s, []);
     },
-    [clearAim, startStation],
+    [abortActiveRequest, clearAim, startStation],
   );
 
   const retry = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
-    silentRetriesRef.current = 0;
     setAutoLeft(namedPlayback ? 0 : 2);
     attemptedRef.current = [cur.id];
     beginPlayback();
@@ -937,22 +987,22 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     if (!cur || !showStation || savingFavorite) return;
     const nextVal = !favorites.some((f) => f.id === cur.id);
     setSavingFavorite(true);
-    setFavorite(cur, nextVal)
+    setFavorite(cur, nextVal, undefined, isZh)
       .then((list) => setFavorites(list))
       .catch(() => showToast(t('favorites-write-error')))
       .finally(() => setSavingFavorite(false));
-  }, [showStation, savingFavorite, favorites, showToast, t]);
+  }, [showStation, savingFavorite, favorites, isZh, showToast, t]);
 
   const removeFav = useCallback(
     (s: Station) => {
       if (savingFavorite) return;
       setSavingFavorite(true);
-      setFavorite(s, false)
+      setFavorite(s, false, undefined, isZh)
         .then((list) => setFavorites(list))
         .catch(() => showToast(t('favorites-write-error')))
         .finally(() => setSavingFavorite(false));
     },
-    [savingFavorite, showToast, t],
+    [savingFavorite, isZh, showToast, t],
   );
 
   // Prefs
@@ -1023,6 +1073,14 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     setLibraryOpen(false);
   }, []);
 
+  const openSettings = useCallback(() => {
+    setSettingsOpen(true);
+  }, []);
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
   const goRadioAndTune = useCallback(() => {
     setLibraryOpen(false);
     tune();
@@ -1091,7 +1149,6 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     {
       onPlaying: (attempt) => {
         if (attempt !== mediaRevRef.current || tuningRef.current) return;
-        silentRetriesRef.current = 0;
         setStatus('playing');
         setErrorCode('');
         setReconnectTry(0);
@@ -1121,7 +1178,19 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       onEnded: (attempt) => {
         if (attempt !== mediaRevRef.current || !wantPlayRef.current) return;
         if (statusRef.current === 'loading' || statusRef.current === 'playing') {
-          setStatus('reconnecting');
+          if (reconnectTryRef.current >= RECONNECT_DELAYS_MS.length) {
+            const cur = currentRef.current;
+            if (cur && !triedFallbackRef.current && cur.fallback && cur.fallback !== cur.stream) {
+              setTriedFallback(true);
+              setReconnectTry(0);
+              setStatus('loading');
+              setMediaRev((n) => n + 1);
+            } else {
+              replacementOrStop('network');
+            }
+          } else {
+            setStatus('reconnecting');
+          }
         }
       },
       onError: playbackFailed,
@@ -1129,95 +1198,195 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     },
   );
 
-  const value: RadioContextValue = {
-    theme,
-    uiTheme,
-    isZh,
-    t,
-    wide,
-    reducedMotion,
-    utcOffset,
-    libraryOpen,
-    openLibrary,
-    closeLibrary,
-    bookTab,
-    setBookTab,
-    goRadioAndTune,
-    settingsOpen,
-    openSettings: () => setSettingsOpen(true),
-    closeSettings: () => setSettingsOpen(false),
-    tuningStatic,
-    globeTheme,
-    curatedMode,
-    mood,
-    filterSummary,
-    selectMood,
-    selectTheme,
-    toggleTuningStatic,
-    toggleCuratedMode,
-    sleepEndsAt,
-    sleepRemainingMs,
-    setSleepTimer,
-    current,
-    confirmedId,
-    wantPlay,
-    status,
-    errorCode,
-    errorHint,
-    statusLabel,
-    lampColor,
-    playing,
-    buffering,
-    scanning,
-    tuning,
-    showStation,
-    failedPlayer,
-    listStatus,
-    shuffleLocked,
-    favoriteDisabled,
-    isFav,
-    relaxedGenre,
-    tuningHint,
-    aimMode,
-    aimEmpty,
-    aimNearby,
-    aimControls,
-    aimOriginLabel,
-    globeSearching,
-    globeAiming,
-    globeDragged,
-    radioVisible,
-    volume,
-    muted,
-    setVolume,
-    toggleMute,
-    favorites,
-    favoritesLoaded,
-    favoritesError,
-    savingFavorite,
-    footprint,
-    historyCountry,
-    showCountries,
-    toggleCountries,
-    filterHistory,
-    reloadFavorites,
-    toast,
-    showToast,
-    tapToast,
-    clearToast,
-    tune,
-    playStation,
-    togglePlay,
-    transport,
-    retry,
-    toggleFav,
-    removeFav,
-    searchNearby,
-    cancelAim,
-    beginGlobeAim,
-    settleGlobeAim,
-    cancelGlobeAim,
-  };
+  const value = useMemo<RadioContextValue>(
+    () => ({
+      theme,
+      uiTheme,
+      isZh,
+      t,
+      wide,
+      reducedMotion,
+      utcOffset,
+      libraryOpen,
+      openLibrary,
+      closeLibrary,
+      bookTab,
+      setBookTab,
+      goRadioAndTune,
+      settingsOpen,
+      openSettings,
+      closeSettings,
+      tuningStatic,
+      globeTheme,
+      curatedMode,
+      mood,
+      filterSummary,
+      selectMood,
+      selectTheme,
+      toggleTuningStatic,
+      toggleCuratedMode,
+      sleepEndsAt,
+      sleepPresetMinutes,
+      setSleepTimer,
+      current,
+      confirmedId,
+      wantPlay,
+      status,
+      errorCode,
+      errorHint,
+      statusLabel,
+      lampColor,
+      playing,
+      buffering,
+      scanning,
+      tuning,
+      showStation,
+      failedPlayer,
+      listStatus,
+      shuffleLocked,
+      favoriteDisabled,
+      isFav,
+      relaxedGenre,
+      tuningHint,
+      aimMode,
+      aimEmpty,
+      aimNearby,
+      aimControls,
+      aimOriginLabel,
+      globeSearching,
+      globeAiming,
+      globeDragged,
+      radioVisible,
+      volume,
+      muted,
+      setVolume,
+      toggleMute,
+      favorites,
+      favoritesLoaded,
+      favoritesError,
+      savingFavorite,
+      footprint,
+      historyCountry,
+      showCountries,
+      toggleCountries,
+      filterHistory,
+      reloadFavorites,
+      toast,
+      showToast,
+      tapToast,
+      clearToast,
+      tune,
+      playStation,
+      togglePlay,
+      transport,
+      retry,
+      toggleFav,
+      removeFav,
+      searchNearby,
+      cancelAim,
+      beginGlobeAim,
+      settleGlobeAim,
+      cancelGlobeAim,
+    }),
+    [
+      theme,
+      uiTheme,
+      isZh,
+      t,
+      wide,
+      reducedMotion,
+      utcOffset,
+      libraryOpen,
+      openLibrary,
+      closeLibrary,
+      bookTab,
+      goRadioAndTune,
+      settingsOpen,
+      openSettings,
+      closeSettings,
+      tuningStatic,
+      globeTheme,
+      curatedMode,
+      mood,
+      filterSummary,
+      selectMood,
+      selectTheme,
+      toggleTuningStatic,
+      toggleCuratedMode,
+      sleepEndsAt,
+      sleepPresetMinutes,
+      setSleepTimer,
+      current,
+      confirmedId,
+      wantPlay,
+      status,
+      errorCode,
+      errorHint,
+      statusLabel,
+      lampColor,
+      playing,
+      buffering,
+      scanning,
+      tuning,
+      showStation,
+      failedPlayer,
+      listStatus,
+      shuffleLocked,
+      favoriteDisabled,
+      isFav,
+      relaxedGenre,
+      tuningHint,
+      aimMode,
+      aimEmpty,
+      aimNearby,
+      aimControls,
+      aimOriginLabel,
+      globeSearching,
+      globeAiming,
+      globeDragged,
+      radioVisible,
+      volume,
+      muted,
+      setVolume,
+      toggleMute,
+      favorites,
+      favoritesLoaded,
+      favoritesError,
+      savingFavorite,
+      footprint,
+      historyCountry,
+      showCountries,
+      toggleCountries,
+      filterHistory,
+      reloadFavorites,
+      toast,
+      showToast,
+      tapToast,
+      clearToast,
+      tune,
+      playStation,
+      togglePlay,
+      transport,
+      retry,
+      toggleFav,
+      removeFav,
+      searchNearby,
+      cancelAim,
+      beginGlobeAim,
+      settleGlobeAim,
+      cancelGlobeAim,
+    ],
+  );
 
-  return <RadioContext.Provider value={value}>{children}</RadioContext.Provider>;
+  return (
+    <RadioContext.Provider value={value}>
+      <SleepCountdownProvider
+        sleepEndsAt={sleepEndsAt}
+        onExpire={handleSleepExpire}
+        onFadeFactor={setSleepFadeFactor}
+      >
+        {children}
+      </SleepCountdownProvider>
+    </RadioContext.Provider>
+  );
 }

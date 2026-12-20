@@ -345,3 +345,201 @@ test('tuneAtLocation picks from origin country and falls back to nearest countri
     globalThis.fetch = originalFetch;
   }
 });
+
+test('tuneAtLocation caps countryStations pagination at 4 pages and respects AbortSignal', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    // Return 50 stations that are all filtered out (HTTP-only), forcing pagination.
+    return Response.json(
+      Array.from({ length: 50 }, (_, i) => ({
+        stationuuid: `http-${calls}-${i}`,
+        url: `http://radio.example/${calls}/${i}`,
+        hls: 0,
+        countrycode: 'US',
+        country: 'USA',
+      })),
+    );
+  }) as unknown as typeof fetch;
+  const store = memoryStore();
+  try {
+    const empty = await tuneAtLocation(1, 38.9, -77.04, 'US', false, [], false, store);
+    expect(empty.station).toBeNull();
+    expect(empty.note).toBe('empty');
+    expect(calls).toBe(4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // AbortSignal cancellation should prevent failover and return quickly.
+  const controller = new AbortController();
+  controller.abort();
+  let abortedFetchCalls = 0;
+  globalThis.fetch = (async () => {
+    abortedFetchCalls += 1;
+    return Response.json([]);
+  }) as unknown as typeof fetch;
+  try {
+    const cancelledTune = await tuneAtLocation(2, 38.9, -77.04, 'US', false, [], false, store, controller.signal);
+    expect(cancelledTune.station).toBeNull();
+    const cancelledShuffle = await shuffleStation(3, [], 'all', [], false, store, { signal: controller.signal });
+    expect(cancelledShuffle.station).toBeNull();
+    const cancelledById = await fetchStationById('abc-123', false, controller.signal);
+    expect(cancelledById).toBeNull();
+    expect(abortedFetchCalls).toBe(0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('setFavorite preserves current locale for existing favorites when zh is passed', async () => {
+  const store = memoryStore();
+  const jp: Station = {
+    id: 'jp-1',
+    name: 'Tokyo FM',
+    tagline: 'Japan · pop',
+    stream: 'https://radio.example/jp',
+    fallback: '',
+    favicon: '',
+    country: 'Japan',
+    countryEn: 'Japan',
+    countryCode: 'JP',
+    flag: '🇯🇵',
+    tags: ['pop'],
+    hasCoordinates: true,
+    lat: 35.68,
+    lon: 139.77,
+  };
+  const fr: Station = {
+    id: 'fr-1',
+    name: 'Paris Jazz',
+    tagline: 'France · jazz',
+    stream: 'https://radio.example/fr',
+    fallback: '',
+    favicon: '',
+    country: 'France',
+    countryEn: 'France',
+    countryCode: 'FR',
+    flag: '🇫🇷',
+    tags: ['jazz'],
+    hasCoordinates: true,
+    lat: 48.85,
+    lon: 2.35,
+  };
+  await setFavorite(jp, true, store, false);
+  const zhList = await setFavorite(fr, true, store, true);
+  expect(zhList.find((s) => s.id === 'jp-1')?.country).toBe('日本');
+  expect(zhList.find((s) => s.id === 'fr-1')?.country).toBe('法国');
+
+  const enList = await setFavorite(fr, false, store, false);
+  expect(enList.length).toBe(1);
+  expect(enList[0].country).toBe('Japan');
+});
+
+test('pushRecent recovers from corrupted JSON and concurrent markBroken calls do not lose entries', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('ok')) as unknown as typeof fetch;
+  const store = memoryStore({ 'roam-radio:recent': '{not valid json!!!' });
+  const now = 1_700_000_000_000;
+  const station: Station = {
+    id: 's1',
+    name: 'Recover FM',
+    tagline: 'Japan',
+    stream: 'https://radio.example/s1',
+    fallback: '',
+    favicon: '',
+    country: 'Japan',
+    countryEn: 'Japan',
+    countryCode: 'JP',
+    flag: '🇯🇵',
+    tags: [],
+    hasCoordinates: false,
+    lat: 0,
+    lon: 0,
+  };
+  try {
+    await pushRecent(station, now, store);
+    const fp = await loadFootprint(false, 0, '', store);
+    expect(fp.stationCount).toBe(1);
+    expect(fp.latest?.id).toBe('s1');
+
+    // Concurrent markBroken calls against an async store with staggered delays.
+    const data = new Map<string, string>();
+    const asyncStore: KVStore = {
+      getItem: async (k) => {
+        await Bun.sleep(Math.random() * 5);
+        return data.get(k) ?? null;
+      },
+      setItem: async (k, v) => {
+        await Bun.sleep(Math.random() * 5);
+        data.set(k, v);
+      },
+    };
+    await Promise.all([
+      markBroken('a', 'network', now, asyncStore),
+      markBroken('b', 'network', now, asyncStore),
+      markBroken('c', 'decode', now, asyncStore),
+    ]);
+    const ids = await readBrokenIds(asyncStore, now + 1000);
+    expect([...ids].sort()).toEqual(['a', 'b', 'c']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('night and sunset moods filter countries against available Radio Browser countries', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedCodes: string[] = [];
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (u.includes('/json/countries')) {
+      return Response.json([
+        { iso_3166_1: 'GB', stationcount: 10 },
+        { iso_3166_1: 'FR', stationcount: 0 },
+      ]);
+    }
+    const cc = new URL(u).searchParams.get('countrycode');
+    if (cc) requestedCodes.push(cc);
+    return Response.json([
+      { stationuuid: 'night-gb', url: 'https://radio.example/gb', hls: 0, countrycode: 'GB', country: 'UK', tags: 'jazz' },
+    ]);
+  }) as unknown as typeof fetch;
+  const store = memoryStore();
+  try {
+    // At 00:00 UTC, both GB (00:00) and FR (01:00) are in [22, 3.5), but only GB has stationcount > 0.
+    const pick = await shuffleStation(1, [], 'all', [], false, store, {
+      mood: 'night',
+      now: new Date(Date.UTC(2026, 0, 1, 0, 0)),
+    });
+    expect(pick.station?.countryCode).toBe('GB');
+    expect(requestedCodes).toEqual(['GB']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // Fallback to unfiltered mood codes when /json/countries fails.
+  clearCaches();
+  const fallbackCodes: string[] = [];
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (u.includes('/json/countries')) {
+      return new Response('err', { status: 503 });
+    }
+    const cc = new URL(u).searchParams.get('countrycode');
+    if (cc) fallbackCodes.push(cc);
+    return Response.json([
+      { stationuuid: 'sunset-jp', url: 'https://radio.example/jp', hls: 0, countrycode: 'JP', country: 'Japan' },
+    ]);
+  }) as unknown as typeof fetch;
+  try {
+    const pick = await shuffleStation(2, [], 'all', [], false, store, {
+      mood: 'sunset',
+      now: new Date(Date.UTC(2026, 0, 1, 9, 0)),
+    });
+    expect(pick.station?.id).toBe('sunset-jp');
+    expect(fallbackCodes.length).toBeGreaterThan(0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

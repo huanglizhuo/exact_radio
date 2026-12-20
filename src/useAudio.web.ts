@@ -22,6 +22,15 @@ function classifyMediaError(el: HTMLAudioElement): string {
   return 'other';
 }
 
+function setMediaSessionPlaybackState(state: MediaSessionPlaybackState) {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.playbackState = state;
+  } catch {
+    // ignore unsupported MediaSession state
+  }
+}
+
 export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const staticRef = useRef<HTMLAudioElement | null>(null);
@@ -53,10 +62,51 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
       st.pause();
       st.removeAttribute('src');
       staticRef.current = null;
+      setMediaSessionPlaybackState('none');
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.setActionHandler('play', null);
+          navigator.mediaSession.setActionHandler('pause', null);
+          navigator.mediaSession.setActionHandler('nexttrack', null);
+        } catch {
+          // ignore
+        }
+      }
     };
   }, []);
 
-  // Sync MediaSession metadata & nexttrack handler.
+  // Register MediaSession play/pause/nexttrack handlers once.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    try {
+      ms.setActionHandler('play', () => {
+        const el = audioRef.current;
+        const attempt = attemptRef.current;
+        if (!el || attempt <= 0 || !el.getAttribute('src')) return;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch((err: unknown) => {
+            if (attemptRef.current !== attempt) return;
+            const name = (err as { name?: string })?.name;
+            if (name === 'AbortError') return;
+            if (name === 'NotAllowedError') cbRef.current.onError(attempt, 'not-allowed');
+            else if (name === 'NotSupportedError') cbRef.current.onError(attempt, 'src-not-supported');
+            else cbRef.current.onError(attempt, 'network');
+          });
+        }
+      });
+      ms.setActionHandler('pause', () => {
+        const el = audioRef.current;
+        if (el) el.pause();
+      });
+      ms.setActionHandler('nexttrack', cbRef.current.onNextTrack ? () => cbRef.current.onNextTrack?.() : null);
+    } catch {
+      // ignore unsupported MediaSession actions
+    }
+  }, []);
+
+  // Sync MediaSession metadata.
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
@@ -69,9 +119,8 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
           artwork: input.artwork ? [{ src: input.artwork }] : undefined,
         });
       }
-      ms.setActionHandler('nexttrack', cbRef.current.onNextTrack ? () => cbRef.current.onNextTrack?.() : null);
     } catch {
-      // ignore unsupported MediaSession actions
+      // ignore unsupported MediaSession metadata
     }
   }, [input.src, input.title, input.artist, input.album, input.artwork]);
 
@@ -87,23 +136,36 @@ export function useAudio(input: AudioInput, cb: AudioCallbacks): void {
         el.removeAttribute('src');
         el.load();
       }
+      setMediaSessionPlaybackState('none');
       return;
     }
 
     const handlePlaying = () => {
-      if (attemptRef.current === attempt) cbRef.current.onPlaying(attempt);
+      if (attemptRef.current === attempt) {
+        setMediaSessionPlaybackState('playing');
+        cbRef.current.onPlaying(attempt);
+      }
     };
     const handlePause = () => {
-      if (attemptRef.current === attempt) cbRef.current.onPaused(attempt);
+      if (attemptRef.current === attempt) {
+        setMediaSessionPlaybackState('paused');
+        cbRef.current.onPaused(attempt);
+      }
     };
     const handleWaiting = () => {
       if (attemptRef.current === attempt) cbRef.current.onWaiting(attempt);
     };
     const handleEnded = () => {
-      if (attemptRef.current === attempt) cbRef.current.onEnded(attempt);
+      if (attemptRef.current === attempt) {
+        setMediaSessionPlaybackState('none');
+        cbRef.current.onEnded(attempt);
+      }
     };
     const handleError = () => {
-      if (attemptRef.current === attempt) cbRef.current.onError(attempt, classifyMediaError(el));
+      if (attemptRef.current === attempt) {
+        setMediaSessionPlaybackState('none');
+        cbRef.current.onError(attempt, classifyMediaError(el));
+      }
     };
 
     el.addEventListener('playing', handlePlaying);

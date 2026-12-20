@@ -2,6 +2,7 @@ node_modules/
 .expo/
 dist/
 dist-site/
+dist-store/
 web-build/
 ios/
 android/

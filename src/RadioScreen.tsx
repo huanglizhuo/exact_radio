@@ -17,13 +17,55 @@ import { GlobeView } from './GlobeView';
 import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { MatrixRainBg } from './MatrixRainBg';
 import { estimateLocalTime, stationLongitude } from './radio';
-import { useRadio } from './store';
+import { useRadio, useSleepCountdown } from './store';
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
   const ss = String(totalSec % 60).padStart(2, '0');
   return `${mm}:${ss}`;
+}
+
+function SleepPill({
+  sleepEndsAt,
+  onPress,
+  theme,
+  label,
+}: {
+  sleepEndsAt: number | null;
+  onPress: () => void;
+  theme: ReturnType<typeof useRadio>['theme'];
+  label: string;
+}) {
+  const sleepRemainingMs = useSleepCountdown();
+  if (sleepEndsAt === null || sleepRemainingMs <= 0) return null;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.sleepPill,
+        {
+          backgroundColor: theme.chipBg,
+          borderRadius: theme.radiusCard,
+          borderWidth: theme.borderWidth,
+          borderColor: theme.borderColor,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <TimerIcon color={theme.brandDeep} size={17} />
+      <Text
+        style={[
+          styles.sleepText,
+          { color: theme.brandDeep, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+        ]}
+      >
+        {formatCountdown(sleepRemainingMs)}
+      </Text>
+    </Pressable>
+  );
 }
 
 export function SignalBars({
@@ -126,7 +168,7 @@ export function RadioScreen() {
 
   const isMatrix = theme.id === 'matrix';
   const isSoyuz = theme.id === 'soyuz';
-  const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
+  const sleepActive = r.sleepEndsAt !== null;
   const shuffleFg = theme.brandInk;
   const playFg = theme.playBorderless
     ? theme.brandDeep
@@ -251,33 +293,12 @@ export function RadioScreen() {
         ) : null}
 
         <View style={styles.headerActions}>
-          {sleepActive ? (
-            <Pressable
-              onPress={r.openSettings}
-              accessibilityLabel={t('sleep-aria')}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.sleepPill,
-                {
-                  backgroundColor: theme.chipBg,
-                  borderRadius: theme.radiusCard,
-                  borderWidth: theme.borderWidth,
-                  borderColor: theme.borderColor,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}
-            >
-              <TimerIcon color={theme.brandDeep} size={17} />
-              <Text
-                style={[
-                  styles.sleepText,
-                  { color: theme.brandDeep, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
-                ]}
-              >
-                {formatCountdown(r.sleepRemainingMs)}
-              </Text>
-            </Pressable>
-          ) : null}
+          <SleepPill
+            sleepEndsAt={r.sleepEndsAt}
+            onPress={r.openSettings}
+            theme={theme}
+            label={t('sleep-aria')}
+          />
           <Pressable
             onPress={r.openSettings}
             accessibilityLabel={t('settings-aria')}

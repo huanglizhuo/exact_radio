@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // import { ThemeGlyph } from './Icons';
 // import { THEME_KEYS, themeName, themeSub } from './i18n';
 import { MOOD_KEYS, moodName } from './i18n';
-import { useRadio } from './store';
+import { useRadio, useSleepCountdown } from './store';
 
 const PRIVACY_URL = 'https://radio.clothpath.com/privacy/';
 const SLEEP_OPTIONS = [null, 15, 30, 45, 60] as const;
@@ -25,6 +25,24 @@ function formatCountdown(ms: number): string {
   return `${mm}:${ss}`;
 }
 
+function SleepCountdownText({
+  sleepEndsAt,
+  color,
+  fontFamily,
+}: {
+  sleepEndsAt: number | null;
+  color: string;
+  fontFamily?: string;
+}) {
+  const sleepRemainingMs = useSleepCountdown();
+  if (sleepEndsAt === null || sleepRemainingMs <= 0) return null;
+  return (
+    <Text style={[styles.sleepCountdown, { color, fontFamily }]}>
+      {formatCountdown(sleepRemainingMs)}
+    </Text>
+  );
+}
+
 export function SettingsSheet() {
   const r = useRadio();
   const { uiTheme: theme, t, wide } = r;
@@ -32,7 +50,7 @@ export function SettingsSheet() {
 
   if (!r.settingsOpen) return null;
 
-  const sleepActive = r.sleepEndsAt !== null && r.sleepRemainingMs > 0;
+  const sleepActive = r.sleepEndsAt !== null;
 
   return (
     <Modal
@@ -284,18 +302,18 @@ export function SettingsSheet() {
                 <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
                   {t('sleep-title')}
                 </Text>
-                {sleepActive ? (
-                  <Text style={[styles.sleepCountdown, { color: theme.brandDeep, fontFamily: theme.fontMeta }]}>
-                    {formatCountdown(r.sleepRemainingMs)}
-                  </Text>
-                ) : null}
+                <SleepCountdownText
+                  sleepEndsAt={r.sleepEndsAt}
+                  color={theme.brandDeep}
+                  fontFamily={theme.fontMeta}
+                />
               </View>
               <View style={styles.chipRow}>
                 {SLEEP_OPTIONS.map((opt) => {
                   const selected =
                     opt === null
                       ? !sleepActive
-                      : sleepActive && Math.abs(r.sleepRemainingMs - opt * 60_000) < 60_000;
+                      : sleepActive && r.sleepPresetMinutes === opt;
                   return (
                     <Pressable
                       key={opt === null ? 'off' : String(opt)}

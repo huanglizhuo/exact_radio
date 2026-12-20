@@ -2,7 +2,7 @@ name: Deploy radio.clothpath.com
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'src/**', 'assets/**', 'App.tsx', 'app.json', 'package.json', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
+    paths: ['site/**', 'src/**', 'assets/**', 'plugins/**', 'App.tsx', 'app.config.ts', 'package.json', 'scripts/build-store-site.sh', '.github/workflows/store-site.yml']
   workflow_dispatch:
 permissions:
   contents: read
