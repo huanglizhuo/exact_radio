@@ -71,6 +71,9 @@ export interface Ctx2D {
   fillStyle: string | GradientLike;
   strokeStyle: string | GradientLike;
   lineWidth: number;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetY?: number;
   lineCap?: string;
   lineJoin?: string;
   globalAlpha: number;
@@ -81,6 +84,7 @@ export interface Ctx2D {
   restore(): void;
   clip(): void;
   clearRect(x: number, y: number, w: number, h: number): void;
+  drawImage?(image: HTMLCanvasElement, x: number, y: number, w: number, h: number): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   beginPath(): void;
   closePath(): void;
@@ -97,6 +101,7 @@ export interface Ctx2D {
   stroke(): void;
   fill(fillRule?: 'nonzero' | 'evenodd'): void;
   measureText(text: string): { width: number };
+  strokeText?(text: string, x: number, y: number, maxWidth?: number): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): GradientLike;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): GradientLike;
@@ -132,5 +137,6 @@ export interface SurfaceMap {
     vy?: number,
     aiming?: boolean,
     theme?: string,
+    texture?: import('./soyuz-earth').SoyuzTexture,
   ];
 }

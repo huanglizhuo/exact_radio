@@ -131,6 +131,9 @@ export function GlobeView({
         onMessage={handleMessage}
         scrollEnabled={false}
         bounces={false}
+        scalesPageToFit={false}
+        setBuiltInZoomControls={false}
+        setDisplayZoomControls={false}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         overScrollMode="never"

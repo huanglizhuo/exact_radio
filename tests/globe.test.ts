@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { GlobeCamera } from '../src/globe-camera';
-import { resolveGlobeTheme } from '../src/globe-chrome';
+import { computeGlobeLayout, resolveGlobeTheme } from '../src/globe-chrome';
 import { flagEmoji, locateAt } from '../src/globe-geo';
 import { drawShuffleGlobe } from '../src/shuffle-globe';
 import { getTheme } from '../src/theme';
@@ -9,7 +9,7 @@ import type { Ctx2D } from '../src/types';
 function render(
   cc: string,
   location?: [number, number] | null,
-  { searching = false, aiming = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount', theme = 'jewel' } = {},
+  { searching = false, aiming = false, stationId = 'station', dark = false, still = true, time = 0, cause = 'mount', theme = 'jewel', size = 200 } = {},
 ) {
   const glyphs: [string, number, number, unknown][] = [];
   const labels: string[] = [];
@@ -70,7 +70,7 @@ function render(
   const moving = drawShuffleGlobe(
     [searching, stationId, lat, lon, !!location, cc, still, dark, 0, 0, false, 0, 0, 0, aiming, theme],
     ctx,
-    { width: 200, height: 200, time, cause },
+    { width: size, height: size, time, cause },
   );
   return { moving, glyphs, labels, circles, fills, strokes, land: fills.get(dark ? '#5c785c' : '#8eb173') };
 }
@@ -95,8 +95,8 @@ for (const [cc, capital, local] of [
 }
 
 test('all four globe themes resolve and render without throwing', () => {
-  expect(resolveGlobeTheme('invalid')).toBe('jewel');
-  expect(resolveGlobeTheme('pure')).toBe('jewel');
+  expect(resolveGlobeTheme('invalid')).toBe('soyuz');
+  expect(resolveGlobeTheme('pure')).toBe('soyuz');
   for (const theme of ['jewel', 'soyuz', 'field', 'matrix'] as const) {
     expect(resolveGlobeTheme(theme)).toBe(theme);
     const out = render('JP', [35.68, 139.77], { theme });
@@ -106,6 +106,32 @@ test('all four globe themes resolve and render without throwing', () => {
       expect(out.labels).toContain(`${flagEmoji('JP')} JP`);
     }
   }
+});
+
+test('Soyuz aligns the two drums with the sight across screen sizes', () => {
+  for (const [width, height] of [[320, 344], [390, 540], [520, 360]]) {
+    const layout = computeGlobeLayout(width, height, 'soyuz')!;
+    expect(layout.lonX + layout.lonW / 2).toBeCloseTo(layout.cx);
+    expect(layout.latY + layout.latH / 2).toBeCloseTo(layout.cy);
+    expect(layout.lonY + layout.lonH).toBeLessThan(layout.cy - layout.r);
+    expect(layout.latX + layout.latW).toBeLessThan(layout.cx - layout.r);
+  }
+});
+
+test('Soyuz follows the station and distinguishes an exact pin from a country fallback', () => {
+  const options = { theme: 'soyuz', size: 390 };
+  const station = render('AE', [24.45, 54.4], options);
+  expect(station.labels).toContain('LON IND.');
+  expect(station.labels).toContain('40°E');
+  expect(station.labels).toContain('60°E');
+  expect(station.labels.join(' ')).toContain('UNITED ARAB EMIRATES');
+  expect(station.strokes).toContain('#d76d36');
+  const fallback = render('JP', null, options);
+  expect(fallback.labels).toContain('JAPAN');
+  expect(fallback.strokes).not.toContain('#d76d36');
+  const scanning = render('JP', null, { ...options, searching: true });
+  expect(scanning.labels).toContain('TUNING');
+  expect(scanning.labels).not.toContain('LON IND.');
 });
 
 test('getTheme returns distinct palettes for all 4 themes and keeps matrix always dark', () => {
@@ -123,7 +149,7 @@ test('getTheme returns distinct palettes for all 4 themes and keeps matrix alway
   expect(jewelLight.playOutline).toBe(false);
 
   expect(soyuzLight.dark).toBe(false);
-  expect(soyuzLight.paper).toBe('#EFF1EC');
+  expect(soyuzLight.paper).toBe('#E9EDE7');
   expect(soyuzLight.brand).toBe('#E6994A');
   expect(soyuzLight.brandInk).toBe('#1F2421');
   expect(soyuzLight.radiusPlay).toBe(18);
@@ -144,8 +170,8 @@ test('getTheme returns distinct palettes for all 4 themes and keeps matrix alway
   expect(matrixLight.radiusButton).toBe(12);
   expect(matrixLight).toEqual(matrixDark);
 
-  // Legacy 'pure' gracefully falls back to jewel.
-  expect(getTheme('pure', 'light').id).toBe('jewel');
+  // Legacy 'pure' gracefully falls back to soyuz.
+  expect(getTheme('pure', 'light').id).toBe('soyuz');
 });
 
 test('searching, zero coordinates, and locateAt work properly', () => {

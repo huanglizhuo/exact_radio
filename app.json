@@ -38,6 +38,9 @@
       "themeColor": "#FAFBFD",
       "backgroundColor": "#FAFBFD"
     },
+    "experiments": {
+      "baseUrl": "/app"
+    },
     "plugins": [
       "expo-audio",
       "expo-status-bar",

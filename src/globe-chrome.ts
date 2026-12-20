@@ -6,7 +6,7 @@ export const GLOBE_THEMES = ['jewel', 'soyuz', 'field', 'matrix'] as const;
 export type GlobeTheme = (typeof GLOBE_THEMES)[number];
 
 export function resolveGlobeTheme(value?: unknown): GlobeTheme {
-  return value === 'soyuz' || value === 'field' || value === 'matrix' ? value : 'jewel';
+  return value === 'jewel' || value === 'field' || value === 'matrix' ? value : 'soyuz';
 }
 
 export interface GlobeLayout {
@@ -32,7 +32,7 @@ export function computeGlobeLayout(width: number, height: number, theme?: string
   const size = Math.min(width, height);
   if (size <= 24) return null;
   const mode = resolveGlobeTheme(theme);
-  const boxS = size - 10;
+  const boxS = mode === 'soyuz' ? size * 0.9 : size - 10;
   const boxX = (width - boxS) / 2;
   const boxY = (height - boxS) / 2;
   const cornerR = mode === 'jewel' ? boxS * 0.145 : boxS * 0.094;
@@ -51,10 +51,10 @@ export function computeGlobeLayout(width: number, height: number, theme?: string
     latW = Math.max(15, boxS * 0.076);
     latH = boxS * 0.54;
     latX = boxX + boxS * 0.046;
-    latY = boxY + boxS * 0.556 - latH / 2;
+    latY = boxY + boxS * 0.554 - latH / 2;
     cx = boxX + boxS * 0.548;
-    cy = boxY + boxS * 0.556;
-    r = boxS * 0.368;
+    cy = boxY + boxS * 0.554;
+    r = boxS * 0.367;
   } else if (mode === 'jewel') {
     cx = boxX + boxS * 0.546;
     cy = boxY + boxS * 0.550;
@@ -86,8 +86,10 @@ function drawScrew(ctx: Ctx2D, sx: number, sy: number, sr: number, angle: number
     grad.addColorStop(0, '#5a6b77');
     grad.addColorStop(1, '#1c262e');
   } else {
-    grad.addColorStop(0, '#dbe2e0');
-    grad.addColorStop(1, '#7e8f8e');
+    grad.addColorStop(0, '#737f78');
+    grad.addColorStop(0.34, '#e9eee9');
+    grad.addColorStop(0.72, '#88938a');
+    grad.addColorStop(1, '#3e4842');
   }
   ctx.beginPath();
   ctx.arc(sx, sy, sr, 0, Math.PI * 2);
@@ -269,11 +271,11 @@ function drawLonDrum(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const fontSize = Math.max(8, Math.min(10.5, Math.round(h * 0.39)));
-  ctx.font = `600 ${fontSize}px monospace`;
+  ctx.font = enamel ? `500 ${fontSize * 0.88}px Arial, sans-serif` : `600 ${fontSize}px monospace`;
   const inkRgb = dark ? '226,240,252' : (enamel ? '22,34,38' : '22,56,78');
-  const majorAlpha = dark ? 0.86 : (enamel ? 0.88 : 0.78);
-  const midAlphaInk = dark ? 0.48 : (enamel ? 0.54 : 0.46);
-  const minorAlpha = dark ? 0.24 : (enamel ? 0.28 : 0.22);
+  const majorAlpha = dark ? 0.86 : (enamel ? 0.98 : 0.78);
+  const midAlphaInk = dark ? 0.48 : (enamel ? 0.68 : 0.46);
+  const minorAlpha = dark ? 0.24 : (enamel ? 0.58 : 0.22);
   const fadeZone = Math.max(16, w * 0.14);
 
   for (let d = startDeg; d <= endDeg; d += 2) {
@@ -294,15 +296,16 @@ function drawLonDrum(
     // Fade degree labels smoothly near rounded cylinder edges so digits never hard-clip.
     if (isMajor && distEdge > 11) {
       const labelFade = Math.min(1, (distEdge - 11) / fadeZone);
-      const label = norm === 0 ? '0°' : norm === 180 || norm === -180 ? '180' : `${Math.abs(norm)}${norm > 0 ? 'E' : 'W'}`;
+      const degrees = Math.abs(norm) + (enamel ? '°' : '');
+      const label = norm === 0 ? '0°' : Math.abs(norm) === 180 ? degrees : degrees + (norm > 0 ? 'E' : 'W');
       ctx.fillStyle = `rgba(${inkRgb},${(majorAlpha * labelFade).toFixed(3)})`;
-      ctx.fillText(label, tx, y + h * 0.13);
+      ctx.fillText(label, tx, y + h * (enamel ? 0.2 : 0.13));
     }
   }
 
   if (enamel) {
     const sheen = ctx.createLinearGradient(x, y, x, y + h * 0.42);
-    sheen.addColorStop(0, dark ? 'rgba(210,236,255,.10)' : 'rgba(255,255,255,.32)');
+    sheen.addColorStop(0, 'rgba(23,32,27,.38)');
     sheen.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sheen;
     ctx.fillRect(x, y, w, h * 0.42);
@@ -310,7 +313,7 @@ function drawLonDrum(
 
   const edgeShade = ctx.createLinearGradient(x, y, x + w, y);
   const endAlpha = dark ? 0.56 : (enamel ? 0.36 : 0.20);
-  const midAlpha = dark ? 0.14 : (enamel ? 0.08 : 0.04);
+  const midAlpha = dark ? 0.14 : (enamel ? 0.026 : 0.04);
   edgeShade.addColorStop(0, `rgba(10,24,34,${endAlpha})`);
   edgeShade.addColorStop(0.16, `rgba(10,24,34,${midAlpha})`);
   edgeShade.addColorStop(0.5, 'rgba(10,24,34,0)');
@@ -359,10 +362,10 @@ function drawLatDrum(
     northGrad.addColorStop(0.8, '#2d5c7c');
     northGrad.addColorStop(1, '#1e405a');
   } else if (enamel) {
-    northGrad.addColorStop(0, '#4487b8');
-    northGrad.addColorStop(0.38, '#7ab8df');
-    northGrad.addColorStop(0.78, '#62a4cf');
-    northGrad.addColorStop(1, '#3976a3');
+    northGrad.addColorStop(0, '#a0aaa1');
+    northGrad.addColorStop(0.38, '#e1e6df');
+    northGrad.addColorStop(0.78, '#e6ebe5');
+    northGrad.addColorStop(1, '#c2c9bf');
   } else {
     northGrad.addColorStop(0, 'rgba(96,154,194,.76)');
     northGrad.addColorStop(0.4, 'rgba(146,196,226,.82)');
@@ -379,10 +382,10 @@ function drawLatDrum(
     southGrad.addColorStop(0.8, '#80653c');
     southGrad.addColorStop(1, '#5e492a');
   } else if (enamel) {
-    southGrad.addColorStop(0, '#b5843c');
-    southGrad.addColorStop(0.38, '#dfb468');
-    southGrad.addColorStop(0.78, '#cfa052');
-    southGrad.addColorStop(1, '#9e7030');
+    southGrad.addColorStop(0, '#c8914f');
+    southGrad.addColorStop(0.38, '#f5bd6b');
+    southGrad.addColorStop(0.78, '#f0b967');
+    southGrad.addColorStop(1, '#dba15a');
   } else {
     southGrad.addColorStop(0, 'rgba(186,148,92,.74)');
     southGrad.addColorStop(0.4, 'rgba(220,188,132,.80)');
@@ -398,11 +401,11 @@ function drawLatDrum(
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   const fontSize = Math.max(7.5, Math.min(9.5, Math.round(w * 0.37)));
-  ctx.font = `600 ${fontSize}px monospace`;
+  ctx.font = enamel ? `500 ${fontSize * 0.88}px Arial, sans-serif` : `600 ${fontSize}px monospace`;
   const inkRgb = dark ? '232,244,254' : (enamel ? '18,34,42' : '20,48,66');
-  const majorAlpha = dark ? 0.86 : (enamel ? 0.88 : 0.78);
-  const midAlphaInk = dark ? 0.48 : (enamel ? 0.54 : 0.46);
-  const minorAlpha = dark ? 0.24 : (enamel ? 0.28 : 0.22);
+  const majorAlpha = dark ? 0.86 : (enamel ? 0.98 : 0.78);
+  const midAlphaInk = dark ? 0.48 : (enamel ? 0.68 : 0.46);
+  const minorAlpha = dark ? 0.24 : (enamel ? 0.58 : 0.22);
   const fadeZone = Math.max(14, h * 0.14);
 
   for (let d = startDeg; d <= endDeg; d += 2) {
@@ -421,7 +424,7 @@ function drawLatDrum(
     ctx.stroke();
     if (isMajor && distEdge > 9) {
       const labelFade = Math.min(1, (distEdge - 9) / fadeZone);
-      const label = d === 0 ? '0°' : `${Math.abs(d)}`;
+      const label = d === 0 || enamel ? `${Math.abs(d)}°` : String(Math.abs(d));
       ctx.fillStyle = `rgba(${inkRgb},${(majorAlpha * labelFade).toFixed(3)})`;
       ctx.fillText(label, x + w - 2.5, ty);
     }
@@ -429,15 +432,15 @@ function drawLatDrum(
 
   if (enamel) {
     const sheen = ctx.createLinearGradient(x, y, x + w * 0.42, y);
-    sheen.addColorStop(0, dark ? 'rgba(210,236,255,.10)' : 'rgba(255,255,255,.26)');
+    sheen.addColorStop(0, 'rgba(23,32,27,.26)');
     sheen.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sheen;
     ctx.fillRect(x, y, w * 0.42, h);
   }
 
   const edgeShade = ctx.createLinearGradient(x, y, x, y + h);
-  const endAlpha = dark ? 0.56 : (enamel ? 0.38 : 0.22);
-  const midAlpha = dark ? 0.14 : (enamel ? 0.08 : 0.04);
+  const endAlpha = dark ? 0.56 : (enamel ? 0.28 : 0.22);
+  const midAlpha = dark ? 0.14 : (enamel ? 0.026 : 0.04);
   edgeShade.addColorStop(0, `rgba(10,24,36,${endAlpha})`);
   edgeShade.addColorStop(0.16, `rgba(10,24,36,${midAlpha})`);
   edgeShade.addColorStop(0.5, 'rgba(10,24,36,0)');
@@ -462,25 +465,23 @@ export interface SurroundState {
   dark: boolean;
   accent: string;
   navigating: boolean;
-  stationId: string;
+  scale?: number;
 }
 
 export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: SurroundState) {
   const { mode, boxS, boxX, boxY, cornerR, cx, cy, r, lonX, lonY, lonW, lonH, latX, latY, latW, latH } = layout;
-  const { longitude, latitude, dark, accent, navigating, stationId } = state;
+  const { longitude, latitude, dark, accent, navigating, scale = 1 } = state;
 
   if (mode === 'soyuz') {
-    // Soft multi-layer diffused elevation shadow beneath the olive-gray metal housing
-    for (const [dy, spread, alpha] of [
-      [10, 4, dark ? 0.28 : 0.06],
-      [6, 2, dark ? 0.34 : 0.09],
-      [3, 0.5, dark ? 0.40 : 0.12],
-    ] as const) {
-      ctx.beginPath();
-      ctx.roundRect(boxX - spread, boxY + dy, boxS + spread * 2, boxS + spread * 0.4, cornerR + spread);
-      ctx.fillStyle = `rgba(18,26,22,${alpha})`;
-      ctx.fill();
-    }
+    const unit = boxS / 350;
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,.65)' : 'rgba(33,42,33,.27)';
+    ctx.shadowOffsetY = 10 * unit * scale;
+    ctx.shadowBlur = 18 * unit * scale;
+    ctx.fillStyle = dark ? '#252e29' : '#919b93';
+    ctx.beginPath(); ctx.roundRect(boxX, boxY, boxS, boxS, cornerR);
+    ctx.fill();
+    ctx.restore();
 
     // Outer recessed bevel rim
     const bodyGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxS, boxY + boxS);
@@ -489,19 +490,18 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
       bodyGrad.addColorStop(0.5, '#252e29');
       bodyGrad.addColorStop(1, '#121815');
     } else {
-      bodyGrad.addColorStop(0, '#c4ccc4');
-      bodyGrad.addColorStop(0.5, '#9ca69c');
-      bodyGrad.addColorStop(1, '#788378');
+      bodyGrad.addColorStop(0, '#eef1ec');
+      bodyGrad.addColorStop(0.5, '#929e96');
+      bodyGrad.addColorStop(1, '#606b64');
     }
     ctx.beginPath(); ctx.roundRect(boxX, boxY, boxS, boxS, cornerR);
     ctx.fillStyle = bodyGrad; ctx.fill();
 
-    // Main matte frosted olive-gray instrument faceplate (#9CA69C in light mode)
-    const faceInset = 2.4;
+    const faceInset = 2.4 * unit;
     const faceX = boxX + faceInset;
     const faceY = boxY + faceInset;
     const faceS = boxS - faceInset * 2;
-    const faceR = cornerR - 1.8;
+    const faceR = cornerR - 1.8 * unit;
 
     const shellGrad = ctx.createLinearGradient(faceX, faceY, faceX + faceS, faceY + faceS);
     if (dark) {
@@ -509,34 +509,15 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
       shellGrad.addColorStop(0.45, '#242e28');
       shellGrad.addColorStop(1, '#1b231e');
     } else {
-      shellGrad.addColorStop(0, '#aeb7ae');
-      shellGrad.addColorStop(0.42, '#9da79d');
-      shellGrad.addColorStop(1, '#8d978d');
+      shellGrad.addColorStop(0, '#afb8b2');
+      shellGrad.addColorStop(0.42, '#a8b2aa');
+      shellGrad.addColorStop(1, '#909b93');
     }
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(faceX, faceY, faceS, faceS, faceR);
     ctx.fillStyle = shellGrad; ctx.fill();
     ctx.clip();
-
-    // Subtle matte frosted metal micro-grain (deterministic, zero-asset)
-    ctx.fillStyle = dark ? 'rgba(255,255,255,0.028)' : 'rgba(255,255,255,0.065)';
-    for (let i = 0; i < 140; i++) {
-      const gx = faceX + (((i * 97 + 13) % 199) / 199) * faceS;
-      const gy = faceY + (((i * 53 + 29) % 193) / 193) * faceS;
-      ctx.fillRect(gx, gy, 1.2, 1.2);
-    }
-    ctx.fillStyle = dark ? 'rgba(0,0,0,0.06)' : 'rgba(22,30,24,0.045)';
-    for (let i = 0; i < 140; i++) {
-      const gx = faceX + (((i * 71 + 41) % 197) / 197) * faceS;
-      const gy = faceY + (((i * 113 + 7) % 191) / 191) * faceS;
-      ctx.fillRect(gx, gy, 1.2, 1.2);
-    }
-    // Fine horizontal brushed-metal sheen lines
-    ctx.fillStyle = dark ? 'rgba(220,235,224,0.018)' : 'rgba(255,255,255,0.035)';
-    for (let y = faceY + 4; y < faceY + faceS; y += 6) {
-      ctx.fillRect(faceX, y, faceS, 0.7);
-    }
 
     const faceSheen = ctx.createRadialGradient(
       boxX + boxS * 0.24, boxY + boxS * 0.16, 4,
@@ -556,123 +537,90 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
     ctx.roundRect(faceX + 0.5, faceY + 0.5, faceS - 1, faceS - 1, faceR - 0.4);
     ctx.strokeStyle = rimGrad; ctx.lineWidth = 1.0; ctx.stroke();
 
-    // Top-left recessed matte amber-orange STATUS lamp (#E6994A) — cleanly separated from LON / Д
-    const indX = latX;
-    const indY = lonY + 0.5;
-    const maxIndW = Math.max(26, lonX - latX - 34);
-    const indW = Math.min(boxS * 0.145, maxIndW);
-    const indH = Math.max(17, lonH * 0.94);
-    if (indW >= 22) {
-      // Outer recessed metal collar
-      ctx.beginPath(); ctx.roundRect(indX - 2.2, indY - 2.2, indW + 4.4, indH + 4.4, 5.5);
-      ctx.fillStyle = dark ? 'rgba(6,10,8,.68)' : 'rgba(42,50,44,.28)'; ctx.fill();
-      ctx.beginPath(); ctx.roundRect(indX - 1.2, indY - 1.2, indW + 2.4, indH + 2.4, 4.6);
-      ctx.strokeStyle = dark ? 'rgba(180,200,186,.20)' : 'rgba(246,250,244,.58)';
-      ctx.lineWidth = 0.85; ctx.stroke();
+    // Amber annunciator and the bilingual markings scale with the machined face.
+    const indX = latX + unit;
+    const indY = lonY + lonH * 0.14;
+    const indW = boxS * 0.103;
+    const indH = lonH * 0.72;
+    ctx.save();
+    ctx.shadowColor = 'rgba(30,22,9,.48)';
+    ctx.shadowBlur = 2 * scale * unit;
+    ctx.shadowOffsetY = scale * unit;
+    ctx.beginPath(); ctx.roundRect(indX - unit, indY - unit, indW + unit * 2, indH + unit * 2, 4 * unit);
+    ctx.fillStyle = '#85502c'; ctx.fill();
+    ctx.restore();
+    const lamp = ctx.createLinearGradient(indX, indY, indX, indY + indH);
+    lamp.addColorStop(0, '#f19e4e');
+    lamp.addColorStop(0.12, '#ffdda3');
+    lamp.addColorStop(0.2, navigating ? '#fff0ba' : '#ffbb6a');
+    lamp.addColorStop(0.8, navigating ? '#ffd785' : '#ffb462');
+    lamp.addColorStop(1, '#da7933');
+    ctx.beginPath(); ctx.roundRect(indX, indY, indW, indH, 3 * unit);
+    ctx.fillStyle = lamp; ctx.fill();
+    ctx.font = `500 ${6.05 * unit}px Arial, sans-serif`;
+    ctx.fillStyle = '#412508';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('STATUS //', indX + indW / 2, indY + indH * 0.34);
+    ctx.fillText(navigating ? 'TUNING' : 'LON IND.', indX + indW / 2, indY + indH * 0.69);
 
-      // Matte amber-orange lamp face
-      const indGrad = ctx.createLinearGradient(indX, indY, indX, indY + indH);
-      if (navigating) {
-        indGrad.addColorStop(0, '#f4ba6c');
-        indGrad.addColorStop(1, '#d8822e');
-      } else {
-        indGrad.addColorStop(0, '#f0aa5c');
-        indGrad.addColorStop(0.55, '#e6994a');
-        indGrad.addColorStop(1, '#d48234');
-      }
-      ctx.beginPath(); ctx.roundRect(indX, indY, indW, indH, 3.8);
-      ctx.fillStyle = indGrad; ctx.fill();
-      ctx.strokeStyle = dark ? 'rgba(26,16,8,.65)' : 'rgba(130,78,24,.50)';
-      ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.font = `600 ${8.8 * unit}px Arial, sans-serif`;
+    ctx.fillStyle = dark ? '#dee8df' : '#101613';
+    ctx.textAlign = 'right';
+    ctx.fillText('LON', lonX - 7 * unit, lonY + lonH * 0.31);
+    ctx.fillText('/ Д', lonX - 7 * unit, lonY + lonH * 0.72);
+    ctx.textAlign = 'center';
+    ctx.fillText('LAT / Ш', latX + latW / 2, latY - 10 * unit);
 
-      ctx.beginPath(); ctx.roundRect(indX + 1.4, indY + 1, indW - 2.8, indH * 0.28, 1.5);
-      ctx.fillStyle = 'rgba(255,250,240,.30)'; ctx.fill();
+    const right = boxX + boxS - 12 * unit;
+    const readout = (y: number, title: string, subtitle: string, value: string) => {
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = dark ? '#b5c1b9' : '#48554f';
+      ctx.font = `500 ${7.5 * unit}px Arial, sans-serif`;
+      ctx.fillText(title, right, y);
+      ctx.font = `500 ${6.3 * unit}px Arial, sans-serif`;
+      ctx.fillText(subtitle, right, y + 9 * unit, 45 * unit);
+      ctx.font = `400 ${11.6 * unit}px Menlo, monospace`;
+      ctx.fillText(value, right, y + 18 * unit);
+    };
+    readout(boxY + 18 * unit, 'ВИТКИ', 'REVOLUTIONS', '092');
+    readout(boxY + 61 * unit, 'ПЕРИОД', 'PERIOD', '87.2');
+    ctx.font = `500 ${6.3 * unit}px Arial, sans-serif`;
+    ctx.fillText('MIN', right, boxY + 92 * unit);
+    const az = String((Math.round(longitude) + 360) % 360).padStart(3, '0');
+    readout(boxY + 303 * unit, 'УГОЛ', 'ANGLE', az + '°');
 
-      const badgeFont = Math.max(5.2, Math.min(6.6, Math.round(indH * 0.29)));
-      ctx.font = `700 ${badgeFont}px monospace`;
-      ctx.fillStyle = '#1f2421';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('STATUS //', indX + indW / 2, indY + indH * 0.36, indW - 4);
-      ctx.fillText(navigating ? 'TUNING' : stationId ? 'ON AIR' : 'LON IND.', indX + indW / 2, indY + indH * 0.70, indW - 4);
-    }
-
-    // Two-line stacked LON / Д label (zero collision with STATUS badge) & LAT / Ш label
-    const microSize = Math.max(7, Math.round(boxS * 0.024));
-    ctx.font = `700 ${microSize}px monospace`;
-    const etchLight = dark ? 'rgba(210,224,214,.14)' : 'rgba(246,250,244,.48)';
-    const etchDark = dark ? 'rgba(198,214,202,.80)' : 'rgba(31,36,33,.82)';
-    const lonLabelX = lonX - 6;
-    const lonMidY = lonY + lonH / 2;
-    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = etchLight;
-    ctx.fillText('LON', lonLabelX, lonMidY - microSize * 0.52 + 0.7);
-    ctx.fillText('/ Д', lonLabelX, lonMidY + microSize * 0.56 + 0.7);
-    ctx.fillStyle = etchDark;
-    ctx.fillText('LON', lonLabelX, lonMidY - microSize * 0.52);
-    ctx.fillText('/ Д', lonLabelX, lonMidY + microSize * 0.56);
-
-    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillStyle = etchLight; ctx.fillText('LAT / Ш', latX + latW / 2, latY - 3.8);
-    ctx.fillStyle = etchDark; ctx.fillText('LAT / Ш', latX + latW / 2, latY - 4.6);
-
-    // Right-side Russian/English bilingual etched telemetry readouts (matching spec panel 03)
-    const rightX = boxX + boxS - Math.max(12, boxS * 0.042);
-    const teleTiny = Math.max(5.5, Math.round(boxS * 0.0175));
-    const teleNum = Math.max(8, Math.round(boxS * 0.030));
-    const az = String(Math.round(((longitude % 360) + 360) % 360)).padStart(3, '0');
-    const period = (87.2 + (Math.abs(latitude) % 12.4)).toFixed(1);
-    const teleInk = dark ? 'rgba(182,198,188,.68)' : 'rgba(54,64,57,.76)';
-    const teleSub = dark ? 'rgba(154,170,160,.52)' : 'rgba(66,76,69,.62)';
-
-    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-    let ty = lonY + 1;
-    ctx.fillStyle = teleInk; ctx.font = `600 ${teleTiny}px monospace`;
-    ctx.fillText('ВИТКИ', rightX, ty); ty += teleTiny + 1.5;
-    ctx.fillStyle = teleSub; ctx.font = `500 ${teleTiny * 0.92}px monospace`;
-    ctx.fillText('REVOLUTIONS', rightX, ty); ty += teleTiny + 2;
-    ctx.fillStyle = teleInk; ctx.font = `600 ${teleNum}px monospace`;
-    ctx.fillText('092', rightX, ty); ty += teleNum + 8;
-
-    ctx.fillStyle = teleInk; ctx.font = `600 ${teleTiny}px monospace`;
-    ctx.fillText('ПЕРИОД', rightX, ty); ty += teleTiny + 1.5;
-    ctx.fillStyle = teleSub; ctx.font = `500 ${teleTiny * 0.92}px monospace`;
-    ctx.fillText('PERIOD', rightX, ty); ty += teleTiny + 2;
-    ctx.fillStyle = teleInk; ctx.font = `600 ${teleNum}px monospace`;
-    ctx.fillText(period, rightX, ty); ty += teleNum + 1.5;
-    ctx.fillStyle = teleSub; ctx.font = `500 ${teleTiny * 0.9}px monospace`;
-    ctx.fillText('MIN', rightX, ty);
-
-    const botY = boxY + boxS - Math.max(12, boxS * 0.042);
-    ctx.textBaseline = 'bottom';
-    ctx.fillStyle = teleInk; ctx.font = `600 ${teleNum}px monospace`;
-    ctx.fillText(`${az}°`, rightX, botY);
-    ctx.fillStyle = teleSub; ctx.font = `500 ${teleTiny * 0.92}px monospace`;
-    ctx.fillText('ANGLE', rightX, botY - teleNum - 2);
-    ctx.fillStyle = teleInk; ctx.font = `600 ${teleTiny}px monospace`;
-    ctx.fillText('УГОЛ', rightX, botY - teleNum - teleTiny - 3.5);
-
-    // Restored previous-edition LON and LAT drums
     drawLonDrum(ctx, lonX, lonY, lonW, lonH, longitude, dark, accent, true);
     drawLatDrum(ctx, latX, latY, latW, latH, latitude, dark, accent, true);
 
-    const flangeR = r + Math.max(9.5, boxS * 0.032);
-    ctx.beginPath(); ctx.arc(cx + 1.5, cy + 2.5, flangeR, 0, Math.PI * 2);
-    ctx.fillStyle = dark ? 'rgba(0,6,10,.48)' : 'rgba(24,34,28,.22)'; ctx.fill();
+    const flangeR = r + 13.5 * unit;
+    ctx.save();
+    ctx.shadowBlur = 4 * scale * unit;
+    ctx.shadowColor = 'rgba(13,21,15,.55)';
+    ctx.shadowOffsetY = 2 * scale * unit;
+    ctx.beginPath(); ctx.arc(cx, cy, flangeR, 0, Math.PI * 2);
+    ctx.fillStyle = dark ? '#000608' : '#6e7972'; ctx.fill();
 
+    ctx.restore();
     const flangeGrad = ctx.createLinearGradient(cx - flangeR, cy - flangeR, cx + flangeR, cy + flangeR);
     if (dark) {
       flangeGrad.addColorStop(0, '#445049');
       flangeGrad.addColorStop(0.45, '#29322d');
       flangeGrad.addColorStop(1, '#141a17');
     } else {
-      flangeGrad.addColorStop(0, '#c8d0c8');
-      flangeGrad.addColorStop(0.48, '#9aa49a');
-      flangeGrad.addColorStop(1, '#717c71');
+      flangeGrad.addColorStop(0, '#e2e8e2');
+      flangeGrad.addColorStop(0.48, '#aab5ad');
+      flangeGrad.addColorStop(1, '#79857c');
     }
     ctx.beginPath(); ctx.arc(cx, cy, flangeR, 0, Math.PI * 2);
     ctx.fillStyle = flangeGrad; ctx.fill();
 
-    const stepR = r + Math.max(4.4, boxS * 0.015);
+    ctx.strokeStyle = rimGrad; ctx.lineWidth = 1.3 * unit; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, flangeR - 1.4 * unit, 0, Math.PI * 2);
+    ctx.strokeStyle = dark ? 'rgba(244,255,244,.08)' : 'rgba(244,255,244,.21)';
+    ctx.lineWidth = unit; ctx.stroke();
+
+    const stepR = r + 5.4 * unit;
     const bezelGrad = ctx.createLinearGradient(cx - stepR, cy - stepR, cx + stepR, cy + stepR);
     if (dark) {
       bezelGrad.addColorStop(0, '#0f1512');
@@ -688,7 +636,7 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
 
     // Only keep the 4 micro-screws on the circular bezel flange (no outer corner screws)
     const screwRing = (flangeR + stepR) * 0.5;
-    const microScrewR = Math.max(2.2, boxS * 0.0105);
+    const microScrewR = 3.35 * unit;
     for (const [theta, slot] of [
       [Math.PI * 0.25, 0.45],
       [Math.PI * 0.75, -0.58],
@@ -698,7 +646,7 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
       drawScrew(ctx, cx + Math.cos(theta) * screwRing, cy + Math.sin(theta) * screwRing, microScrewR, slot, dark);
     }
 
-    ctx.beginPath(); ctx.arc(cx, cy, r + 1.8, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(cx, cy, r + 2.1 * unit, 0, Math.PI * 2);
     ctx.fillStyle = dark ? '#040a08' : '#1b2824'; ctx.fill();
   } else if (mode === 'jewel') {
     ctx.beginPath(); ctx.roundRect(boxX, boxY + 4.5, boxS, boxS, cornerR);

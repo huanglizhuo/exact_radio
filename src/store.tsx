@@ -14,9 +14,8 @@ import {
   shuffleStation,
   tuneAtLocation,
 } from './radio';
-import { createTranslator, detectLocale, genreName, moodName, regionName, type TFunc } from './i18n';
+import { createTranslator, detectLocale, moodName, type TFunc } from './i18n';
 import { useAudio } from './useAudio';
-import { resolveGlobeTheme } from './globe-chrome';
 import { getTheme, type Palette } from './theme';
 import type { Footprint, MoodPreset, Station } from './types';
 
@@ -53,15 +52,11 @@ export interface RadioContextValue {
   openSettings: () => void;
   closeSettings: () => void;
   // Prefs
-  regions: string[];
-  genre: string;
   tuningStatic: boolean;
   globeTheme: string;
   curatedMode: boolean;
   mood: MoodPreset;
   filterSummary: string;
-  toggleRegion: (key: string) => void;
-  selectGenre: (key: string) => void;
   selectMood: (mood: MoodPreset) => void;
   selectTheme: (key: string) => void;
   toggleTuningStatic: () => void;
@@ -176,11 +171,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const [historyCountry, setHistoryCountry] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Prefs
-  const [regions, setRegions] = useState<string[]>([]);
-  const [genre, setGenre] = useState('all');
+  // Prefs (theme is currently locked to Soyuz IMP; multi-theme switching will be supported in the future)
   const [tuningStatic, setTuningStatic] = useState(true);
-  const [globeTheme, setGlobeTheme] = useState<string>(resolveGlobeTheme());
+  const [globeTheme] = useState<string>('soyuz');
   const theme = useMemo(() => getTheme(globeTheme, scheme), [globeTheme, scheme]);
   const uiTheme = useMemo(() => getTheme('jewel', scheme), [scheme]);
   const [curatedMode, setCuratedMode] = useState(true);
@@ -263,10 +256,6 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   aimOriginCcRef.current = aimOriginCc;
   const aimOriginLabelRef = useRef('');
   aimOriginLabelRef.current = aimOriginLabel;
-  const regionsRef = useRef<string[]>(regions);
-  regionsRef.current = regions;
-  const genreRef = useRef(genre);
-  genreRef.current = genre;
   const tuningStaticRef = useRef(tuningStatic);
   tuningStaticRef.current = tuningStatic;
   const globeThemeRef = useRef(globeTheme);
@@ -334,10 +323,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     loadPrefs().then((p) => {
       if (!alive) return;
-      setRegions(p.regions);
-      setGenre(p.genre || 'all');
       setTuningStatic(p.tuningStatic);
-      setGlobeTheme(resolveGlobeTheme(p.globeTheme));
       setCuratedMode(p.curatedMode);
       setMood(p.mood);
     });
@@ -445,12 +431,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       ? t('error-blocked')
       : t('error-other');
 
-  const filterSummary = useMemo(() => {
-    if (mood) return moodName(t, mood);
-    const parts = regions.map((k) => regionName(t, k));
-    if (genre !== 'all') parts.push(genreName(t, genre));
-    return parts.join(' · ');
-  }, [mood, regions, genre, t]);
+  const filterSummary = useMemo(() => (mood ? moodName(t, mood) : ''), [mood, t]);
 
   const tuningHint =
     !tuning && !autoPending && !aimEmpty && hasCurrent
@@ -673,7 +654,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setTuning(true);
       const rev = ++dialRevRef.current;
       setDialRev(rev);
-      const pick = await shuffleStation(rev, regionsRef.current, genreRef.current, exclude, isZh, undefined, {
+      const pick = await shuffleStation(rev, [], 'all', exclude, isZh, undefined, {
         curatedMode: curatedModeRef.current,
         mood: moodRef.current,
       });
@@ -977,73 +958,34 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   // Prefs
   const persistPrefs = useCallback(
     (next: {
-      regions: string[];
-      genre: string;
       tuningStatic: boolean;
       globeTheme: string;
       curatedMode: boolean;
       mood: MoodPreset;
     }) => {
-      savePrefs(next).catch(() => undefined);
+      savePrefs({ regions: [], genre: 'all', ...next }).catch(() => undefined);
     },
     [],
   );
 
   const currentPrefsObj = () => ({
-    regions: regionsRef.current,
-    genre: genreRef.current,
     tuningStatic: tuningStaticRef.current,
     globeTheme: globeThemeRef.current,
     curatedMode: curatedModeRef.current,
     mood: moodRef.current,
   });
 
-  const toggleRegion = useCallback(
-    (key: string) => {
-      const next =
-        key === 'all'
-          ? []
-          : regionsRef.current.includes(key)
-          ? regionsRef.current.filter((x) => x !== key)
-          : [...regionsRef.current, key];
-      setRegions(next);
-      setMood('');
-      persistPrefs({ ...currentPrefsObj(), regions: next, mood: '' });
-    },
-    [persistPrefs],
-  );
-
-  const selectGenre = useCallback(
-    (key: string) => {
-      setGenre(key);
-      setMood('');
-      persistPrefs({ ...currentPrefsObj(), genre: key, mood: '' });
-    },
-    [persistPrefs],
-  );
-
   const selectMood = useCallback(
     (next: MoodPreset) => {
       const target: MoodPreset = moodRef.current === next ? '' : next;
       setMood(target);
-      if (target) {
-        setRegions([]);
-        setGenre('all');
-        persistPrefs({ ...currentPrefsObj(), mood: target, regions: [], genre: 'all' });
-      } else {
-        persistPrefs({ ...currentPrefsObj(), mood: '' });
-      }
+      persistPrefs({ ...currentPrefsObj(), mood: target });
     },
     [persistPrefs],
   );
 
-  const selectTheme = useCallback(
-    (key: string) => {
-      setGlobeTheme(key);
-      persistPrefs({ ...currentPrefsObj(), globeTheme: key });
-    },
-    [persistPrefs],
-  );
+  // Theme switching is temporarily disabled (locked to Soyuz IMP); will be supported in the future.
+  const selectTheme = useCallback((_key: string) => {}, []);
 
   const toggleTuningStatic = useCallback(() => {
     const next = !tuningStaticRef.current;
@@ -1204,15 +1146,11 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     settingsOpen,
     openSettings: () => setSettingsOpen(true),
     closeSettings: () => setSettingsOpen(false),
-    regions,
-    genre,
     tuningStatic,
     globeTheme,
     curatedMode,
     mood,
     filterSummary,
-    toggleRegion,
-    selectGenre,
     selectMood,
     selectTheme,
     toggleTuningStatic,

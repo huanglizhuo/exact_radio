@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f5ee">
+  <meta name="description" content="漫游电台 Roam Radio：转动 Soyuz IMP-2 机械地球仪，随机发现世界各地的直播电台，按此刻氛围探索，用收藏和足迹找回听过的声音。"
+    data-zh="漫游电台 Roam Radio：转动 Soyuz IMP-2 机械地球仪，随机发现世界各地的直播电台，按此刻氛围探索，用收藏和足迹找回听过的声音。" data-en="Discover live radio from around the world on a Soyuz IMP-2 globe instrument. Tune by dragging the globe or live time-zone moods, and revisit stations through favorites and history.">
+  <link rel="canonical" href="https://radio.clothpath.com/">
+  <link rel="icon" type="image/png" sizes="64x64" href="/media/app-icon-64.png">
+  <link rel="stylesheet" href="/site.css">
+  <script src="/language.js"></script>
+  <title data-zh="漫游电台" data-en="Roam Radio">漫游电台</title>
+</head>
+<body class="landing">
+  <header class="mast">
+    <a class="brand" href="/"><img src="/media/app-icon-64.png" width="32" height="32" alt=""><span lang="zh-Hans">漫游电台</span><span lang="en">Roam Radio</span></a>
+    <nav>
+      <a href="#features"><span lang="zh-Hans">产品特色</span><span lang="en">Features</span></a>
+      <button id="language" hidden type="button">English</button>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="product-name"><span lang="zh-Hans">漫游电台</span><span lang="en">World radio</span></p>
+        <h1><span lang="zh-Hans">下一站，<br>听哪里<span class="accent">？</span></span><span lang="en">Where to<br>tune next<span class="accent">?</span></span></h1>
+        <p class="intro"><span lang="zh-Hans">轻点「随便听听」，跟着转动的地球，遇见另一座城市此刻正在播放的声音。</span><span lang="en">Tap Shuffle and follow the spinning globe to whatever’s on the air in another part of the world.</span></p>
+        <div class="actions">
+          <a class="listen" href="/app"><i aria-hidden="true"></i><span lang="zh-Hans">打开播放器</span><span lang="en">Open the player</span></a>
+          <a class="download" href="https://github.com/huanglizhuo/exact_radio/releases/latest/download/RoamRadio.apk" rel="noopener"><span lang="zh-Hans">下载 Android APK</span><span lang="en">Android APK</span></a>
+          <!-- Replace this span with <a class="download" href="https://testflight.apple.com/join/YOUR_CODE" rel="noopener"> once TestFlight Beta Review approves Public Beta -->
+          <span class="download pending" aria-label="iOS TestFlight"><span lang="zh-Hans">iOS TestFlight（审核中）</span><span lang="en">iOS TestFlight (In review)</span></span>
+        </div>
+        <p class="download-note"><span lang="zh-Hans">Android 安装包由 Google Play 官方签名，商店正式上线后可直接覆盖升级，无需卸载。</span><span lang="en">Play-signed Android APK — upgrades seamlessly through Google Play once live.</span></p>
+      </div>
+      <figure class="globe">
+        <div class="dial" aria-hidden="true"><div class="rings"></div><div class="cross horizontal"></div><div class="cross vertical"></div></div>
+        <img src="/media/app-icon.webp" width="760" height="760" alt="" fetchpriority="high">
+        <figcaption><span class="signal" aria-hidden="true"></span><span lang="zh-Hans">网络直播电台</span><span lang="en">Internet radio</span></figcaption>
+      </figure>
+    </section>
+    <section class="features" id="features" aria-labelledby="features-title">
+      <h2 id="features-title"><span lang="zh-Hans">从偶遇，到常听。</span><span lang="en">From discovery to a favorite.</span></h2>
+      <div class="spreads">
+        <figure class="spread listen-shot">
+          <div class="window">
+            <img lang="zh-Hans" src="/media/soyuz-mobile.png" width="780" height="1688" loading="lazy" alt="Soyuz IMP-2 机械地球仪，展示经纬度滚轮、轨道参数和底部播放控件">
+            <img lang="en" src="/media/soyuz-mobile.png" width="780" height="1688" loading="lazy" alt="Soyuz IMP-2 globe instrument with longitude/latitude drums and tactile playback controls">
+          </div>
+          <figcaption><h3><span lang="zh-Hans">转动地球，随意换台</span><span lang="en">Spin the globe</span></h3><p><span lang="zh-Hans">直接拖动地球或经纬度滚轮，也可以按此刻深夜、正在日落或专注背景等氛围随机漫游。</span><span lang="en">Drag the globe or coordinate drums directly, or shuffle with live time-zone moods like Late Night, Golden Hour, and Focus.</span></p></figcaption>
+        </figure>
+        <figure class="spread saved-shot">
+          <div class="window">
+            <img lang="zh-Hans" src="/media/ios-favorites.webp" width="720" height="1564" loading="lazy" alt="电台簿的收藏列表，展示三个已收藏的电台">
+            <img lang="en" src="/media/ios-favorites-en.webp" width="720" height="1564" loading="lazy" alt="Station Book with three stations in Favorites">
+          </div>
+          <figcaption><h3><span lang="zh-Hans">把喜欢的台收进口袋</span><span lang="en">Keep your favorites</span></h3><p><span lang="zh-Hans">碰上合拍的电台，点一下爱心。下次翻开电台簿，收藏就在第一页。</span><span lang="en">Tap the heart when a station clicks. Open your Station Book and your favorites are there first.</span></p></figcaption>
+        </figure>
+        <figure class="spread history-shot">
+          <div class="window">
+            <img lang="zh-Hans" src="/media/ios-history.webp" width="720" height="1564" loading="lazy" alt="深色模式的收听足迹，按日期列出最近听过的电台">
+            <img lang="en" src="/media/ios-history-en.webp" width="720" height="1564" loading="lazy" alt="Listening history grouped by date in dark mode">
+          </div>
+          <figcaption><h3><span lang="zh-Hans">沿着足迹，再听一次</span><span lang="en">Retrace your listening</span></h3><p><span lang="zh-Hans">忘了昨天那家电台的名字？按日期翻看足迹，轻点一行就能重新收听。</span><span lang="en">Forgot the name of yesterday’s station? Browse your history by date and tap a station to tune back in.</span></p></figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="/"><span lang="zh-Hans">漫游电台</span><span lang="en">Roam Radio</span></a><a href="/privacy/"><span lang="zh-Hans">隐私政策</span><span lang="en">Privacy</span></a><a href="/support/"><span lang="zh-Hans">支持与联系</span><span lang="en">Support</span></a></footer>
+</body>
+</html>

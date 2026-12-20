@@ -5,7 +5,7 @@ import terrain from '../assets/globe-terrain.json';
 import { drawMatrixGlobe } from './matrix-globe';
 import { GlobeCamera } from './globe-camera';
 import { computeGlobeLayout, drawCoordPill, drawGlobeSurround } from './globe-chrome';
-import { flagEmoji, locateQuick, warmGeo } from './globe-geo';
+import { countryLabel, flagEmoji, locateQuick, warmGeo } from './globe-geo';
 
 const rad = Math.PI / 180;
 type Vector = [number, number, number];
@@ -147,7 +147,7 @@ const night = {
 
 export function drawShuffleGlobe(
   [searching, stationId, stationLat, stationLon, precise, cc, still, dark,
-    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0, aiming = false, theme]: SurfaceMap['shuffleGlobe'],
+    dragX = 0, dragY = 0, held = false, release = 0, vx = 0, vy = 0, aiming = false, theme, texture]: SurfaceMap['shuffleGlobe'],
   ctx: Ctx2D, frame: Frame): boolean {
   const { width, height } = frame;
   const layout = computeGlobeLayout(width, height, theme);
@@ -162,7 +162,7 @@ export function drawShuffleGlobe(
   const navigating = aiming || searching;
   const code = !navigating && stationId ? cc : '';
   const shape = countryShapes[code];
-  const selectedFill = shape ? getCountryFill(code) : [];
+  const selectedFill = shape && mode !== 'soyuz' ? getCountryFill(code) : [];
   if (!geoWarmed) {
     geoWarmed = true;
     warmGeo();
@@ -238,7 +238,7 @@ export function drawShuffleGlobe(
     dark,
     accent: palette.accent,
     navigating,
-    stationId,
+    scale: frame.scale,
   });
 
   // Clip all globe interior layers to a crisp sphere silhouette.
@@ -247,6 +247,15 @@ export function drawShuffleGlobe(
 
   if (mode === 'matrix') {
     drawMatrixGlobe(ctx, cx, cy, r, sl, cl, sp, cp, still ? 0 : frame.time);
+  } else if (mode === 'soyuz' && texture && ctx.drawImage) {
+    // Reuse a lower-resolution buffer during motion and sharpen once the globe settles.
+    const size = Math.min(cameraMoving || held ? 288 : 768, Math.ceil(2 * r * (frame.scale ?? 1)));
+    ctx.drawImage(texture(camera.longitude, camera.latitude, size), cx - r, cy - r, 2 * r, 2 * r);
+    stroke(grid, 'rgba(218,245,250,.18)', 0.45);
+    if (dark) {
+      ctx.fillStyle = 'rgba(5,24,38,.38)';
+      disc();
+    }
   } else {
     // 3. Rich spherical ocean gradient + water-only specular sunlight glint.
     const oceanGrad = ctx.createRadialGradient(cx - r * 0.34, cy - r * 0.36, r * 0.04, cx, cy, r * 1.18);
@@ -288,7 +297,7 @@ export function drawShuffleGlobe(
   }
 
   // 6. Selected country fill + live aim preview highlight + subtle borders.
-  if (shape) {
+  if (shape && mode !== 'soyuz') {
     ctx.beginPath();
     for (const p of selectedFill) trace(p, true, true);
     ctx.fillStyle = mode === 'matrix' ? 'rgba(120,255,177,.10)' : palette.active; ctx.fill();
@@ -298,8 +307,8 @@ export function drawShuffleGlobe(
     for (const p of hoverFill) trace(p, true);
     ctx.fillStyle = mode === 'matrix' ? 'rgba(120,255,177,.10)' : dark ? 'rgba(255,180,126,.16)' : 'rgba(255,148,86,.15)'; ctx.fill();
   }
-  if (mode !== 'matrix') stroke(borders, palette.border, 0.55);
-  if (shape) {
+  if (mode !== 'matrix') stroke(borders, mode === 'soyuz' ? 'rgba(43,47,27,.48)' : palette.border, 0.55);
+  if (shape && mode !== 'soyuz') {
     ctx.beginPath();
     for (const i of shape.outline) trace(arcs[i], false);
     ctx.strokeStyle = mode === 'matrix' ? 'rgba(85,212,134,.20)' : palette.edgeGlow; ctx.lineWidth = 2.6; ctx.stroke();
@@ -311,7 +320,21 @@ export function drawShuffleGlobe(
     ctx.strokeStyle = mode === 'matrix' ? '#8febb0' : dark ? 'rgba(255,214,174,.55)' : 'rgba(255,244,230,.75)'; ctx.lineWidth = 1.25; ctx.stroke();
   }
 
-  if (mode !== 'matrix') {
+  if (mode === 'soyuz') {
+    const lens = ctx.createRadialGradient(cx - r * 0.32, cy - r * 0.4, 0, cx, cy, r);
+    lens.addColorStop(0, 'rgba(255,249,225,.2)');
+    lens.addColorStop(0.44, 'rgba(245,253,255,0)');
+    lens.addColorStop(0.88, 'rgba(6,34,47,.28)');
+    lens.addColorStop(0.975, 'rgba(4,25,42,.52)');
+    lens.addColorStop(1, 'rgba(130,195,235,.2)');
+    ctx.fillStyle = lens;
+    disc();
+    const glint = ctx.createRadialGradient(cx - r * 0.56, cy - r * 0.64, 0, cx - r * 0.56, cy - r * 0.64, r * 0.74);
+    glint.addColorStop(0, 'rgba(225,246,255,.52)');
+    glint.addColorStop(1, 'rgba(232,250,255,0)');
+    ctx.fillStyle = glint;
+    disc();
+  } else if (mode !== 'matrix') {
     // 7. Subtle high-altitude drifting cloud wisps with spherical foreshortening.
     const cloudDrift = still ? 0 : (frame.time / 1000) * 1.15;
     const cloudAltitude = r * 1.008;
@@ -368,7 +391,9 @@ export function drawShuffleGlobe(
 
   // Calm emerald-green radio signal reticle ring while dragging / locking (non-sniper).
   const activeLock = aiming && !cameraMoving && !held;
-  if (navigating && aimHit) {
+  if (mode === 'soyuz') {
+    drawSoyuzSight(ctx, cx, cy, r, dark);
+  } else if (navigating && aimHit) {
     const retR = activeLock ? r * 0.08 : r * 0.105;
     const retColor = activeLock ? palette.reticle : `rgba(${palette.reticleRgb},.92)`;
     const retLine = `rgba(${palette.reticleRgb},.28)`;
@@ -400,57 +425,6 @@ export function drawShuffleGlobe(
     ctx.stroke();
   }
 
-  // Optical glass crosshair reticle + curved glass dome specular crescent for Soyuz IMP.
-  if (mode === 'soyuz') {
-    const retInk = dark ? 'rgba(210,235,220,.30)' : 'rgba(18,28,22,.42)';
-    const retSoft = dark ? 'rgba(210,235,220,.20)' : 'rgba(18,28,22,.28)';
-    const ringR = r * 0.42;
-    ctx.strokeStyle = retInk;
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    // Full horizontal and vertical optical hairlines
-    ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
-    ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
-    ctx.stroke();
-
-    // Concentric optical sight ring
-    ctx.strokeStyle = retSoft;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 45° diagonal tick marks on the sight ring + graduation ticks along crosshairs
-    ctx.strokeStyle = retInk;
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    for (const ang of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      ctx.moveTo(cx + ca * (ringR - 3.5), cy + sa * (ringR - 3.5));
-      ctx.lineTo(cx + ca * (ringR + 3.5), cy + sa * (ringR + 3.5));
-    }
-    const step = r * 0.085;
-    for (let k = 1; k * step < r * 0.92; k++) {
-      const d = k * step;
-      const tick = k % 3 === 0 ? 4.5 : 2.5;
-      ctx.moveTo(cx - d, cy - tick); ctx.lineTo(cx - d, cy + tick);
-      ctx.moveTo(cx + d, cy - tick); ctx.lineTo(cx + d, cy + tick);
-      ctx.moveTo(cx - tick, cy - d); ctx.lineTo(cx + tick, cy - d);
-      ctx.moveTo(cx - tick, cy + d); ctx.lineTo(cx + tick, cy + d);
-    }
-    ctx.stroke();
-
-    const domeGlint = ctx.createRadialGradient(
-      cx - r * 0.42, cy - r * 0.46, r * 0.02,
-      cx - r * 0.34, cy - r * 0.38, r * 0.56,
-    );
-    domeGlint.addColorStop(0, dark ? 'rgba(218,240,255,.16)' : 'rgba(255,255,255,.28)');
-    domeGlint.addColorStop(0.45, dark ? 'rgba(180,220,248,.05)' : 'rgba(255,255,255,.08)');
-    domeGlint.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = domeGlint;
-    disc();
-  }
-
   ctx.restore(); // End sphere clip.
 
   // 8b. Transient coordinate pill for Pure (above globe) & Field (below globe) while dragging/aiming.
@@ -465,6 +439,24 @@ export function drawShuffleGlobe(
   const showStation = Boolean(stationId && !navigating && front && camera.pinOpacity > 0);
   const bounds = localBounds as Bounds | undefined;
   const small = !bounds || Math.max(bounds.right - bounds.left, bounds.bottom - bounds.top) < 10;
+  if (mode === 'soyuz') {
+    const badge = navigating ? aimHit?.cc : showStation && !cameraMoving ? cc : '';
+    if (badge && /^[A-Z]{2}$/.test(badge) && width > 96) {
+      drawSoyuzBadge(ctx, cx, cy, r, badge);
+    }
+    if (navigating || (showStation && precise)) {
+      ctx.beginPath();
+      const x = navigating ? cx : px, y = navigating ? cy : py;
+      for (const ratio of [0.039, 0.054]) {
+        ctx.moveTo(x + r * ratio, y);
+        ctx.arc(x, y, r * ratio, 0, 2 * Math.PI);
+      }
+      ctx.lineWidth = r * 0.009;
+      ctx.strokeStyle = navigating ? '#ffb553' : '#d76d36';
+      ctx.stroke();
+    }
+    return cameraMoving;
+  }
   if (showStation) {
     ctx.globalAlpha = camera.pinOpacity;
     if (marker && (precise || small)) {
@@ -527,4 +519,70 @@ export function drawShuffleGlobe(
 
   // Gestures and changed inputs draw on demand. Only camera motion needs another frame.
   return cameraMoving;
+}
+
+function drawSoyuzSight(ctx: Ctx2D, cx: number, cy: number, r: number, dark: boolean) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = dark ? 'rgba(210,235,220,.54)' : 'rgba(10,23,20,.56)';
+  ctx.lineWidth = r * 0.006;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.425, 0, Math.PI * 2);
+  for (let side = 0; side < 4; side++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.moveTo(0, r * 0.065);
+    ctx.lineTo(0, r);
+    ctx.moveTo(r * 0.28, r * 0.28);
+    ctx.lineTo(r * 0.32, r * 0.32);
+    for (let i = 3; i <= 14; i++) {
+      if (i === 7 || i === 8 || (i > 3 && i < 6)) continue;
+      const length = r * (i % 2 === 0 ? 0.044 : 0.031);
+      ctx.moveTo(-length, r * i / 16);
+      ctx.lineTo(length, r * i / 16);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSoyuzBadge(ctx: Ctx2D, cx: number, cy: number, r: number, code: string) {
+  const x = cx - 0.43 * r;
+  const y = cy - 0.14 * r;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(x + 0.21 * r, y);
+  ctx.strokeStyle = 'rgba(28,40,35,.78)';
+  ctx.lineWidth = r * 0.007;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(x - 0.225 * r, y - 0.081 * r, 0.45 * r, 0.162 * r, 0.081 * r);
+  ctx.fillStyle = 'rgba(31,42,38,.88)';
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${0.101 * r}px sans-serif`;
+  ctx.fillText(`${flagEmoji(code)} ${code}`, x, y + 0.005 * r, r * 0.35);
+
+  const name = countryLabel(code, false).toUpperCase();
+  if (name !== code && r >= 90) {
+    const lines = [''];
+    ctx.font = `600 ${r * 0.057}px sans-serif`;
+    for (const word of name.split(' ')) {
+      const candidate = (lines[lines.length - 1] + ' ' + word).trim();
+      if (lines.length === 1 && lines[0] && ctx.measureText(candidate).width > r * 0.43) lines.push(word);
+      else lines[lines.length - 1] = candidate;
+    }
+    lines.forEach((line, i) => {
+      const baseline = cy + (i * 0.068 - 0.006) * r;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = r * 0.012;
+      ctx.strokeStyle = 'rgba(255,255,245,.82)';
+      ctx.strokeText?.(line, x, baseline, r * 0.49);
+      ctx.fillStyle = '#202820';
+      ctx.fillText(line, x, baseline, r * 0.49);
+    });
+  }
+  ctx.restore();
 }

@@ -8,9 +8,11 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { SoyuzShuffleButton } from './SoyuzShuffleButton';
+import { SoyuzLever } from './SoyuzLever';
 import { GlobeView } from './GlobeView';
 import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { MatrixRainBg } from './MatrixRainBg';
@@ -96,139 +98,6 @@ function formatDmsCoords(lat: number, lon: number): string {
   return `${fmt(lat, 'N', 'S')} ${fmt(lon, 'E', 'W')}`;
 }
 
-function SoyuzToggleSwitch({
-  playing,
-  disabled,
-  dark,
-  inkColor,
-  onPress,
-  accessibilityLabel,
-}: {
-  playing: boolean;
-  disabled: boolean;
-  dark: boolean;
-  inkColor: string;
-  onPress: () => void;
-  accessibilityLabel: string;
-}) {
-  // Photorealistic 3D brushed-steel mechanical toggle lever with cast shadow
-  // matching panel 06 of ИМП-2 · SOYUZ GLOBUS spec.
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [
-        styles.soyuzSwitchWrap,
-        { opacity: disabled ? 0.5 : pressed ? 0.88 : 1 },
-      ]}
-    >
-      {/* Left || pause indicator */}
-      <View style={styles.soyuzIndPause}>
-        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.42 : 0.95 }]} />
-        <View style={[styles.soyuzIndBar, { backgroundColor: inkColor, opacity: playing ? 0.42 : 0.95 }]} />
-      </View>
-
-      {/* Recessed metallic cavity + 3D cylindrical steel toggle lever + physical cast shadow */}
-      <Svg width={74} height={44} viewBox="0 0 74 44">
-        <Defs>
-          <RadialGradient id="soyuzCastShadow" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#000000" stopOpacity={dark ? '0.55' : '0.32'} />
-            <Stop offset="0.65" stopColor="#000000" stopOpacity={dark ? '0.22' : '0.12'} />
-            <Stop offset="1" stopColor="#000000" stopOpacity="0" />
-          </RadialGradient>
-          <LinearGradient id="soyuzCollar" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={dark ? '#5a655e' : '#8d968e'} />
-            <Stop offset="0.45" stopColor={dark ? '#2d3530' : '#cdd4cd'} />
-            <Stop offset="1" stopColor={dark ? '#66726a' : '#eef2ee'} />
-          </LinearGradient>
-          <LinearGradient id="soyuzCavity" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#0c0f0d" />
-            <Stop offset="0.35" stopColor="#1b211e" />
-            <Stop offset="0.75" stopColor="#323b36" />
-            <Stop offset="1" stopColor="#58635c" />
-          </LinearGradient>
-          <LinearGradient id="soyuzShaft" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#ffffff" />
-            <Stop offset="0.22" stopColor="#cfd7d1" />
-            <Stop offset="0.52" stopColor="#5c655f" />
-            <Stop offset="0.78" stopColor="#9aa49c" />
-            <Stop offset="1" stopColor="#3c443f" />
-          </LinearGradient>
-          <LinearGradient id="soyuzRim" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#ffffff" />
-            <Stop offset="0.4" stopColor="#b8c1ba" />
-            <Stop offset="0.75" stopColor="#5a635d" />
-            <Stop offset="1" stopColor="#929c94" />
-          </LinearGradient>
-          <RadialGradient id="soyuzFace" cx="38%" cy="32%" r="65%">
-            <Stop offset="0" stopColor="#f8faf8" />
-            <Stop offset="0.48" stopColor="#c4cdc6" />
-            <Stop offset="0.85" stopColor="#7c867f" />
-            <Stop offset="1" stopColor="#59625c" />
-          </RadialGradient>
-        </Defs>
-
-        {/* Soft physical shadow cast onto the paper under the protruding lever */}
-        <Ellipse cx={playing ? 52 : 24} cy="34" rx="18" ry="8" fill="url(#soyuzCastShadow)" />
-
-        {/* Outer metallic oval collar */}
-        <Rect
-          x="3"
-          y="7"
-          width="68"
-          height="28"
-          rx="14"
-          fill="url(#soyuzCollar)"
-          stroke={dark ? '#111613' : '#7a847b'}
-          strokeWidth="1"
-        />
-        {/* Deep recessed dark metallic slot */}
-        <Rect x="6.5" y="10.5" width="61" height="21" rx="10.5" fill="url(#soyuzCavity)" />
-        {/* Inner slot metallic base cylinder */}
-        <Rect x="24" y="13" width="26" height="16" rx="6" fill="rgba(180,194,184,0.16)" />
-
-        {playing ? (
-          <>
-            {/* Brushed-steel tapered shaft angled right */}
-            <Path d="M26 15.5 L54 11.8 L54 29.8 L26 26.2 Z" fill="url(#soyuzShaft)" />
-            {/* Dark under-shadow of cap */}
-            <Circle cx="54.5" cy="22.2" r="9.6" fill="rgba(0,0,0,0.34)" />
-            {/* Lathe-turned outer chamfer rim */}
-            <Circle cx="54" cy="20.8" r="9.0" fill="url(#soyuzRim)" stroke="#4c554f" strokeWidth="0.8" />
-            {/* Machined metallic cap face */}
-            <Circle cx="54" cy="20.8" r="7.0" fill="url(#soyuzFace)" />
-            {/* Specular highlight */}
-            <Ellipse cx="51.6" cy="18.2" rx="3.0" ry="2.0" fill="rgba(255,255,255,0.68)" />
-          </>
-        ) : (
-          <>
-            {/* Brushed-steel tapered shaft angled left */}
-            <Path d="M48 15.5 L20 11.8 L20 29.8 L48 26.2 Z" fill="url(#soyuzShaft)" />
-            {/* Dark under-shadow of cap */}
-            <Circle cx="20.5" cy="22.2" r="9.6" fill="rgba(0,0,0,0.34)" />
-            {/* Lathe-turned outer chamfer rim */}
-            <Circle cx="20" cy="20.8" r="9.0" fill="url(#soyuzRim)" stroke="#4c554f" strokeWidth="0.8" />
-            {/* Machined metallic cap face */}
-            <Circle cx="20" cy="20.8" r="7.0" fill="url(#soyuzFace)" />
-            {/* Specular highlight */}
-            <Ellipse cx="17.6" cy="18.2" rx="3.0" ry="2.0" fill="rgba(255,255,255,0.68)" />
-          </>
-        )}
-      </Svg>
-
-      {/* Right ▶ play indicator */}
-      <View
-        style={[
-          styles.soyuzIndPlay,
-          { borderLeftColor: inkColor, opacity: playing ? 0.95 : 0.42 },
-        ]}
-      />
-    </Pressable>
-  );
-}
-
 function titleTag(raw: string): string {
   const s = raw.trim();
   if (!s) return '';
@@ -239,6 +108,15 @@ export function RadioScreen() {
   const r = useRadio();
   const { theme, t, wide, current } = r;
   const insets = useSafeAreaInsets();
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = height < 670;
+  const landscapeCompact = !wide && width >= 560 && width > height;
+  const horizontal = wide || landscapeCompact;
+  const usableWidth = Math.max(320, width - insets.left - insets.right);
+  const deckHorizontalWidth = wide
+    ? Math.min(380, Math.max(320, Math.round(usableWidth * 0.38)))
+    : Math.min(340, Math.max(300, Math.round(usableWidth * 0.44)));
+  const soyuzBottom = Math.max(insets.bottom + 14, compact ? 18 : Math.min(48, height * 0.052));
 
   const localTime = (() => {
     if (!current) return '';
@@ -301,11 +179,7 @@ export function RadioScreen() {
     }
   };
 
-  const lampBg = isSoyuz
-    ? r.lampColor === 'amber'
-      ? theme.amber
-      : '#36B368'
-    : r.lampColor === 'brand'
+  const lampBg = r.lampColor === 'brand'
     ? theme.brand
     : r.lampColor === 'amber'
     ? theme.amber
@@ -326,30 +200,49 @@ export function RadioScreen() {
     return parts.join(' · ');
   })();
 
+  const nearbyAction = r.aimControls && !r.aimNearby;
+  const replaceSubtitle = isSoyuz && (r.failedPlayer || nearbyAction);
+  const subtitle = isSoyuz && (r.buffering || r.status === 'reconnecting')
+    ? r.statusLabel
+    : showFaceInfo && metaLine
+    ? metaLine
+    : r.scanning
+    ? r.tuningHint
+    : !r.globeDragged && !current ? t('globe-cue') : t('standby-sub');
   const shareDisabled = !showFaceInfo || !current;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.paper, paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          backgroundColor: theme.paper,
+          paddingTop: isSoyuz && !horizontal && !compact ? Math.max(24, insets.top) : insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       {isMatrix ? <MatrixRainBg visible={r.radioVisible} still={r.reducedMotion} /> : null}
 
       {/* Ultra-minimal Top Bar (Station Book left, optional Soyuz title center, Timer + Settings right) */}
-      <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
+      <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow, isSoyuz && !compact && { height: 56 }]}>
         <Pressable
           onPress={r.openLibrary}
           accessibilityLabel={t('tab-library')}
           accessibilityRole="button"
           style={({ pressed }) => [styles.bookBtn, { opacity: pressed ? 0.6 : 1 }]}
         >
-          <BookTabIcon color={theme.ink} size={22} />
+          <BookTabIcon color={theme.ink} size={isSoyuz ? 23 : 22} />
         </Pressable>
 
-        {isSoyuz ? (
+        {isSoyuz && !(sleepActive && width < 480) ? (
           <View pointerEvents="none" style={styles.soyuzHeaderCenter}>
             <Text
               numberOfLines={1}
               style={[
                 styles.soyuzHeaderTitle,
-                { color: theme.ink, fontFamily: theme.fontMeta },
+                { color: theme.ink, fontFamily: Platform.OS === 'web' ? 'Menlo, monospace' : theme.fontMeta },
               ]}
             >
               ИМП-2 · SOYUZ GLOBUS
@@ -397,10 +290,29 @@ export function RadioScreen() {
       </View>
 
       {/* Adaptive Body */}
-      <View style={[styles.body, wide ? styles.bodyWide : styles.bodyNarrow]}>
+      <View
+        style={[
+          styles.body,
+          horizontal ? styles.bodyWide : styles.bodyNarrow,
+          landscapeCompact && styles.bodyLandscapeCompact,
+        ]}
+      >
         {/* Adaptive Hero Globe */}
-        <View style={[styles.globeSlot, wide ? styles.globeSlotWide : styles.globeSlotNarrow]}>
-          <View style={[styles.globeBox, wide ? styles.globeBoxWide : styles.globeBoxNarrow]}>
+        <View
+          style={[
+            styles.globeSlot,
+            horizontal ? styles.globeSlotWide : styles.globeSlotNarrow,
+            landscapeCompact && styles.globeSlotLandscapeCompact,
+            isSoyuz && styles.soyuzSlot,
+          ]}
+        >
+          <View
+            style={[
+              styles.globeBox,
+              horizontal ? styles.globeBoxWide : styles.globeBoxNarrow,
+              isSoyuz && !horizontal && styles.soyuzGlobe,
+            ]}
+          >
             <GlobeView
               searching={r.globeSearching}
               stationId={current && !r.tuning ? current.id : ''}
@@ -411,7 +323,7 @@ export function RadioScreen() {
               still={r.reducedMotion || !r.radioVisible}
               dark={theme.dark}
               bgColor={isMatrix ? 'transparent' : theme.paper}
-              aiming={r.globeAiming || r.aimMode}
+              aiming={r.globeAiming || (r.aimMode && (!isSoyuz || !r.showStation))}
               theme={r.globeTheme}
               visible={r.radioVisible}
               locked={r.scanning && !r.aimMode}
@@ -423,36 +335,42 @@ export function RadioScreen() {
           </View>
         </View>
 
-        {/* Bottom Deck (Tight 3-Line Info + Unified Control Row) */}
+        {/* Station details and playback controls */}
         <View
           style={[
             styles.deck,
-            wide
-              ? styles.deckWide
-              : [styles.deckNarrow, { paddingBottom: Math.max(18, insets.bottom + 8) }],
+            horizontal
+              ? [styles.deckWide, { width: deckHorizontalWidth }, landscapeCompact && styles.deckLandscapeCompact]
+              : [styles.deckNarrow, { paddingBottom: isSoyuz ? soyuzBottom : Math.max(18, insets.bottom + 8) }],
           ]}
         >
-          <View style={styles.infoStack}>
-            {/* 1. Live Status Line */}
-            <View style={styles.statusRow}>
-              {r.scanning || r.buffering ? (
-                <SignalBars color={barColor} still={r.reducedMotion} />
-              ) : (
-                <View style={[styles.lampDot, { backgroundColor: lampBg }]} />
-              )}
-              <Text
-                style={[
-                  styles.statusText,
-                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
-                ]}
-              >
-                {r.statusLabel}
-              </Text>
-            </View>
+          {/* Reserve two title lines and one subtitle so tuning never resizes the instrument. */}
+          <View
+            style={[
+              styles.infoStack,
+              isSoyuz && { height: (2 * 28 + 20) * Math.max(1, fontScale) + 4, justifyContent: 'flex-end' },
+            ]}
+          >
+            {!isSoyuz && (
+              <View style={styles.statusRow}>
+                {r.scanning || r.buffering ? (
+                  <SignalBars color={barColor} still={r.reducedMotion} />
+                ) : (
+                  <View style={[styles.lampDot, { backgroundColor: lampBg }]} />
+                )}
+                <Text
+                  style={[
+                    styles.statusText,
+                    { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
+                  ]}
+                >
+                  {r.statusLabel}
+                </Text>
+              </View>
+            )}
 
-            {/* 2. Station Name */}
             <Text
-              numberOfLines={2}
+              numberOfLines={replaceSubtitle ? 1 : 2}
               style={[
                 styles.stationTitle,
                 { color: theme.ink, fontFamily: theme.fontTitle },
@@ -460,11 +378,10 @@ export function RadioScreen() {
                 isMatrix && styles.matrixTitleGlow,
               ]}
             >
-              {titleText}
+              {isSoyuz && nearbyAction ? r.tuningHint : titleText}
             </Text>
 
-            {/* 3. Single Compact Metadata Line */}
-            {showFaceInfo && metaLine ? (
+            {!replaceSubtitle && (
               <Text
                 numberOfLines={1}
                 ellipsizeMode="tail"
@@ -472,33 +389,13 @@ export function RadioScreen() {
                   styles.metaLine,
                   { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
                   isSoyuz && styles.soyuzMetaLine,
+                  isSoyuz && Platform.OS === 'web' && { fontFamily: 'Menlo, monospace' },
                 ]}
               >
-                {metaLine}
-              </Text>
-            ) : r.scanning ? (
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.metaLine,
-                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
-                ]}
-              >
-                {r.tuningHint}
-              </Text>
-            ) : (
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.metaLine,
-                  { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking },
-                ]}
-              >
-                {!r.globeDragged && !current ? t('globe-cue') : t('standby-sub')}
+                {subtitle}
               </Text>
             )}
 
-            {/* Inline error or aim controls only when needed */}
             {r.failedPlayer ? (
               <View style={styles.inlineRow}>
                 <AlertIcon color={theme.brandDeep} size={15} />
@@ -519,9 +416,9 @@ export function RadioScreen() {
                   </Text>
                 </Pressable>
               </View>
-            ) : r.aimControls ? (
+            ) : nearbyAction || (!isSoyuz && r.scanning) ? (
               <View style={styles.inlineRow}>
-                {!r.aimNearby ? (
+                {nearbyAction ? (
                   <Pressable
                     onPress={r.searchNearby}
                     style={[
@@ -539,47 +436,37 @@ export function RadioScreen() {
                     </Text>
                   </Pressable>
                 ) : null}
-                <Pressable
-                  onPress={r.cancelAim}
-                  style={[
-                    styles.aimBtn,
-                    {
-                      backgroundColor: theme.panel,
-                      borderRadius: theme.radiusCard,
-                      borderWidth: theme.borderWidth,
-                      borderColor: theme.borderColor,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.aimBtnText, { color: theme.muted, fontFamily: theme.fontMeta }]}>
-                    {t('cancel')}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : r.scanning ? (
-              <View style={styles.inlineRow}>
-                <Pressable
-                  onPress={r.cancelAim}
-                  style={[
-                    styles.aimBtn,
-                    {
-                      backgroundColor: theme.panel,
-                      borderRadius: theme.radiusCard,
-                      borderWidth: theme.borderWidth,
-                      borderColor: theme.borderColor,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.aimBtnText, { color: theme.muted, fontFamily: theme.fontMeta }]}>
-                    {t('cancel')}
-                  </Text>
-                </Pressable>
+                {!isSoyuz && (
+                  <Pressable
+                    onPress={r.cancelAim}
+                    style={[
+                      styles.aimBtn,
+                      {
+                        backgroundColor: theme.panel,
+                        borderRadius: theme.radiusCard,
+                        borderWidth: theme.borderWidth,
+                        borderColor: theme.borderColor,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.aimBtnText, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                      {t('cancel')}
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             ) : null}
           </View>
 
           {/* Unified Horizontal Control Deck */}
-          <View style={styles.controlsRow}>
+          <View
+            style={[
+              styles.controlsRow,
+              isSoyuz && styles.soyuzControls,
+              isSoyuz && (compact || landscapeCompact) && { paddingTop: 12 },
+              isSoyuz && (width < 350 || landscapeCompact) && { paddingHorizontal: 8 },
+            ]}
+          >
             <Pressable
               onPress={r.toggleFav}
               disabled={r.favoriteDisabled}
@@ -593,15 +480,16 @@ export function RadioScreen() {
               <FavoriteHeart filled={r.isFav} size={23} theme={theme} />
             </Pressable>
 
-            <View style={styles.primaryCluster}>
+            <View style={[styles.primaryCluster, isSoyuz && styles.soyuzPrimary]}>
               {isSoyuz ? (
-                <SoyuzToggleSwitch
-                  playing={r.wantPlay && !r.scanning}
+                <SoyuzLever
+                  playing={r.wantPlay && !r.failedPlayer}
                   disabled={r.scanning}
-                  dark={theme.dark}
-                  inkColor={theme.ink}
-                  onPress={r.togglePlay}
-                  accessibilityLabel={r.wantPlay ? t('pause-aria') : t('play-aria')}
+                  reducedMotion={r.reducedMotion}
+                  ink={theme.ink}
+                  onToggle={r.togglePlay}
+                  playLabel={t('play-aria')}
+                  pauseLabel={t('pause-aria')}
                 />
               ) : (
                 <Pressable
@@ -664,45 +552,13 @@ export function RadioScreen() {
               )}
 
               {isSoyuz ? (
-                <View
-                  style={[
-                    styles.soyuzShuffleTray,
-                    {
-                      backgroundColor: theme.dark ? '#2B332E' : '#B5BDB5',
-                      borderColor: theme.dark ? '#181E1B' : '#8C958C',
-                    },
-                  ]}
-                >
-                  <Pressable
-                    onPress={r.tune}
-                    disabled={r.shuffleLocked}
-                    accessibilityLabel={t('shuffle-aria')}
-                    style={({ pressed }) => [
-                      styles.soyuzShuffleBtn,
-                      {
-                        backgroundColor: theme.brand,
-                        opacity: r.shuffleLocked ? 0.65 : 1,
-                        transform: [{ scale: pressed ? 0.97 : 1 }],
-                      },
-                    ]}
-                  >
-                    <View pointerEvents="none" style={styles.soyuzShuffleHighlight} />
-                    <ShuffleIcon color={shuffleFg} size={16} />
-                    <Text
-                      style={[
-                        styles.soyuzShuffleText,
-                        { color: shuffleFg, fontFamily: theme.fontMeta },
-                      ]}
-                    >
-                      {r.shuffleLocked
-                        ? t('shuffle-busy')
-                        : !r.isZh
-                        ? t('shuffle').toUpperCase()
-                        : t('shuffle')}
-                    </Text>
-                    <View pointerEvents="none" style={styles.soyuzShuffleBottomEdge} />
-                  </Pressable>
-                </View>
+                <SoyuzShuffleButton
+                  label={t('shuffle').toUpperCase()}
+                  accessibilityLabel={t('shuffle-aria')}
+                  busy={r.shuffleLocked}
+                  reducedMotion={r.reducedMotion}
+                  onPress={r.tune}
+                />
               ) : (
                 <Pressable
                   onPress={r.tune}
@@ -747,7 +603,7 @@ export function RadioScreen() {
                 { opacity: shareDisabled ? 0.35 : pressed ? 0.65 : 1 },
               ]}
             >
-              <ShareIcon color={theme.ink} size={21} />
+              <ShareIcon color={theme.ink} size={isSoyuz ? 24 : 21} />
             </Pressable>
           </View>
 
@@ -849,6 +705,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
     gap: 56,
   },
+  bodyLandscapeCompact: {
+    paddingHorizontal: 16,
+    gap: 16,
+  },
   bodyNarrow: {
     flexDirection: 'column',
     alignItems: 'stretch',
@@ -860,10 +720,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
     minHeight: 220,
+    minWidth: 0,
   },
   globeSlotWide: {
     height: '100%',
     paddingVertical: 16,
+  },
+  globeSlotLandscapeCompact: {
+    paddingVertical: 4,
   },
   globeSlotNarrow: {
     paddingHorizontal: 16,
@@ -874,8 +738,8 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   globeBoxWide: {
-    maxWidth: 520,
-    maxHeight: 520,
+    maxWidth: 600,
+    maxHeight: 600,
   },
   globeBoxNarrow: {
     maxWidth: 400,
@@ -887,8 +751,10 @@ const styles = StyleSheet.create({
   },
   deckWide: {
     width: 380,
-    maxWidth: '42%',
     paddingVertical: 20,
+  },
+  deckLandscapeCompact: {
+    paddingVertical: 8,
   },
   deckNarrow: {
     width: '100%',
@@ -1076,118 +942,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   soyuzHeaderTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    letterSpacing: 1.5,
+    fontSize: 15,
+    fontWeight: '400',
+    letterSpacing: 0.15,
   },
-  soyuzCoordsLine: {
-    fontSize: 11.5,
-    letterSpacing: 0.6,
-    fontVariant: ['tabular-nums'],
-    opacity: 0.85,
+  soyuzSlot: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    minHeight: 0,
   },
-  soyuzSwitchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 40,
-  },
-  soyuzIndPause: {
-    flexDirection: 'row',
-    gap: 2.5,
-    alignItems: 'center',
-  },
-  soyuzIndBar: {
-    width: 2.5,
-    height: 11,
-    borderRadius: 1,
-  },
-  soyuzIndPlay: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 5.5,
-    borderBottomWidth: 5.5,
-    borderLeftWidth: 9,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-  },
-  soyuzTrack: {
-    width: 58,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 3,
-    justifyContent: 'center',
-  },
-  soyuzThumb: {
-    width: 26,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOpacity: 0.28,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 3,
-  },
-  soyuzThumbHighlight: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    opacity: 0.65,
-    marginTop: -4,
+  soyuzGlobe: {
+    maxWidth: 620,
+    maxHeight: 620,
   },
   soyuzStationTitle: {
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.3,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.35,
   },
   soyuzMetaLine: {
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  soyuzShuffleTray: {
-    borderRadius: 8,
-    padding: 2,
-    borderWidth: 1,
-    shadowColor: '#000000',
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+  soyuzControls: {
+    maxWidth: 432,
+    paddingHorizontal: '5%',
+    paddingTop: 24,
+    paddingBottom: 0,
+    gap: 0,
   },
-  soyuzShuffleBtn: {
-    height: 36,
-    paddingHorizontal: 18,
-    borderRadius: 5.5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  soyuzShuffleHighlight: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1.5,
-    backgroundColor: 'rgba(255, 250, 240, 0.52)',
-  },
-  soyuzShuffleBottomEdge: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 1.5,
-    backgroundColor: 'rgba(115, 62, 14, 0.35)',
-  },
-  soyuzShuffleText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+  soyuzPrimary: {
+    flex: 1,
+    justifyContent: 'space-evenly',
+    gap: '6%',
   },
 });

@@ -9,8 +9,10 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemeGlyph } from './Icons';
-import { GENRE_KEYS, MOOD_KEYS, REGION_KEYS, THEME_KEYS, genreName, moodName, regionName, themeName, themeSub } from './i18n';
+// Theme switching is temporarily disabled (locked to Soyuz IMP); will be supported in the future.
+// import { ThemeGlyph } from './Icons';
+// import { THEME_KEYS, themeName, themeSub } from './i18n';
+import { MOOD_KEYS, moodName } from './i18n';
 import { useRadio } from './store';
 
 const PRIVACY_URL = 'https://radio.clothpath.com/privacy/';
@@ -140,91 +142,9 @@ export function SettingsSheet() {
               </View>
             </View>
 
-            {/* Regions Multi-Select */}
-            <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
-                {t('sheet-regions')}
-              </Text>
-              <View style={styles.chipRow}>
-                {REGION_KEYS.map((k) => {
-                  const selected = k === 'all' ? r.regions.length === 0 : r.regions.includes(k);
-                  return (
-                    <Pressable
-                      key={k}
-                      onPress={() => r.toggleRegion(k)}
-                      accessibilityState={{ selected }}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          backgroundColor: selected ? theme.ink : theme.chipBg,
-                          borderRadius: theme.radiusCard,
-                          borderWidth: theme.borderWidth,
-                          borderColor: selected ? theme.ink : theme.borderColor,
-                          transform: [{ scale: pressed ? 0.96 : 1 }],
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          {
-                            color: selected ? theme.paper : theme.ink,
-                            fontWeight: selected ? '600' : '500',
-                            fontFamily: theme.fontMeta,
-                          },
-                        ]}
-                      >
-                        {k === 'all' ? t('filter-world') : regionName(t, k)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Genre Single-Select */}
-            <View style={styles.section}>
-              <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
-                {t('sheet-genre')}
-              </Text>
-              <View style={styles.chipRow}>
-                {GENRE_KEYS.map((k) => {
-                  const selected = r.genre === k;
-                  return (
-                    <Pressable
-                      key={k}
-                      onPress={() => r.selectGenre(k)}
-                      accessibilityState={{ selected }}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          backgroundColor: selected ? theme.ink : theme.chipBg,
-                          borderRadius: theme.radiusCard,
-                          borderWidth: theme.borderWidth,
-                          borderColor: selected ? theme.ink : theme.borderColor,
-                          transform: [{ scale: pressed ? 0.96 : 1 }],
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          {
-                            color: selected ? theme.paper : theme.ink,
-                            fontWeight: selected ? '600' : '500',
-                            fontFamily: theme.fontMeta,
-                          },
-                        ]}
-                      >
-                        {genreName(t, k)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* 4 Themes */}
+            {/*
+              Theme switcher temporarily disabled: default is locked to Soyuz IMP.
+              Multi-theme switching will be supported in a future release.
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: theme.muted, fontFamily: theme.fontMeta, letterSpacing: theme.metaTracking }]}>
                 {t('settings-theme-heading')}
@@ -265,6 +185,7 @@ export function SettingsSheet() {
                 })}
               </View>
             </View>
+            */}
 
             {/* Experience Preferences */}
             <View style={styles.section}>
