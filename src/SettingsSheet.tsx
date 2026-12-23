@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Theme switching is temporarily disabled (locked to Soyuz IMP); will be supported in the future.
 // import { ThemeGlyph } from './Icons';
 // import { THEME_KEYS, themeName, themeSub } from './i18n';
+import { SheetFrame } from './SheetFrame';
 import { MOOD_KEYS, moodName } from './i18n';
 import { useRadio, useSleepCountdown } from './store';
 
@@ -48,73 +48,57 @@ export function SettingsSheet() {
   const { uiTheme: theme, t, wide } = r;
   const insets = useSafeAreaInsets();
 
-  if (!r.settingsOpen) return null;
-
   const sleepActive = r.sleepEndsAt !== null;
 
   return (
-    <Modal
+    <SheetFrame
       visible={r.settingsOpen}
-      transparent
-      animationType="fade"
-      onRequestClose={r.closeSettings}
+      onClose={r.closeSettings}
+      closeLabel={t('settings-done')}
+      showToast
+      sheetStyle={
+        wide
+          ? styles.sheetWide
+          : {
+              paddingBottom: Math.max(32, insets.bottom + 16),
+              maxHeight: '88%',
+            }
+      }
     >
-      <View
-        style={[
-          styles.backdrop,
-          { backgroundColor: theme.scrim },
-          wide && styles.backdropWide,
-        ]}
-      >
-        <Pressable style={StyleSheet.absoluteFill} onPress={r.closeSettings} accessibilityLabel={t('settings-done')} />
-        <View
-          accessibilityViewIsModal
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.paper,
-              borderColor: theme.borderColor,
-              borderWidth: theme.borderWidth,
-            },
-            wide
-              ? [styles.sheetWide, { borderRadius: theme.radiusSheet }]
-              : {
-                  borderTopLeftRadius: theme.radiusSheet,
-                  borderTopRightRadius: theme.radiusSheet,
-                  paddingBottom: Math.max(32, insets.bottom + 16),
-                  maxHeight: '88%',
-                },
-          ]}
-        >
-          {/* Grabber */}
-          {!wide ? (
-            <View style={styles.grabberWrap}>
-              <View style={[styles.grabber, { backgroundColor: theme.dash }]} />
-            </View>
-          ) : null}
+      {(dragHandlers) => (
+        <View style={[styles.inner, wide && styles.innerWide]}>
+          <View {...dragHandlers}>
+            {/* Grabber */}
+            {!wide ? (
+              <View style={styles.grabberWrap}>
+                <View style={[styles.grabber, { backgroundColor: theme.dash }]} />
+              </View>
+            ) : null}
 
-          {/* Header */}
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={[styles.title, { color: theme.ink, fontFamily: theme.fontTitle }]}>
-              {t('settings-title')}
-            </Text>
-            <Pressable
-              onPress={r.closeSettings}
-              style={({ pressed }) => [
-                styles.doneBtn,
-                {
-                  backgroundColor: theme.chipBg,
-                  borderRadius: theme.radiusCard,
-                  borderWidth: theme.borderWidth,
-                  borderColor: theme.borderColor,
-                  transform: [{ scale: pressed ? 0.96 : 1 }],
-                },
-              ]}
-            >
-              <Text style={[styles.doneText, { color: theme.ink, fontFamily: theme.fontTitle }]}>
-                {t('settings-done')}
+            {/* Header */}
+            <View style={styles.header}>
+              <Text accessibilityRole="header" style={[styles.title, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                {t('settings-title')}
               </Text>
-            </Pressable>
+              <Pressable
+                onPress={r.closeSettings}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.doneBtn,
+                  {
+                    backgroundColor: theme.chipBg,
+                    borderRadius: theme.radiusCard,
+                    borderWidth: theme.borderWidth,
+                    borderColor: theme.borderColor,
+                    transform: [{ scale: pressed ? 0.96 : 1 }],
+                  },
+                ]}
+              >
+                <Text style={[styles.doneText, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                  {t('settings-done')}
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -130,6 +114,7 @@ export function SettingsSheet() {
                     <Pressable
                       key={k}
                       onPress={() => r.selectMood(k)}
+                      accessibilityRole="button"
                       accessibilityState={{ selected }}
                       style={({ pressed }) => [
                         styles.chip,
@@ -158,6 +143,9 @@ export function SettingsSheet() {
                   );
                 })}
               </View>
+              <Text style={[styles.moodHint, { color: r.mood ? theme.brandDeep : theme.muted, fontFamily: theme.fontMeta }]}>
+                {r.mood ? t('mood-active-hint', { mood: moodName(t, r.mood) }) : t('mood-idle-hint')}
+              </Text>
             </View>
 
             {/*
@@ -239,6 +227,8 @@ export function SettingsSheet() {
                     {
                       backgroundColor: r.curatedMode ? theme.ink : theme.chipBg,
                       borderRadius: theme.radiusCard,
+                      borderWidth: theme.borderWidth,
+                      borderColor: r.curatedMode ? theme.ink : theme.borderColor,
                     },
                   ]}
                 >
@@ -281,6 +271,8 @@ export function SettingsSheet() {
                     {
                       backgroundColor: r.tuningStatic ? theme.ink : theme.chipBg,
                       borderRadius: theme.radiusCard,
+                      borderWidth: theme.borderWidth,
+                      borderColor: r.tuningStatic ? theme.ink : theme.borderColor,
                     },
                   ]}
                 >
@@ -318,6 +310,7 @@ export function SettingsSheet() {
                     <Pressable
                       key={opt === null ? 'off' : String(opt)}
                       onPress={() => r.setSleepTimer(opt)}
+                      accessibilityRole="button"
                       accessibilityState={{ selected }}
                       style={({ pressed }) => [
                         styles.chip,
@@ -351,38 +344,30 @@ export function SettingsSheet() {
             {/* Privacy Policy Link */}
             <Pressable
               onPress={() => Linking.openURL(PRIVACY_URL).catch(() => undefined)}
+              accessibilityRole="link"
               style={styles.privacyLink}
             >
               <Text style={[styles.privacyText, { color: theme.muted }]}>{t('privacy-policy')}</Text>
             </Pressable>
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      )}
+    </SheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdropWide: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  sheet: {
-    width: '100%',
-    paddingHorizontal: 22,
-    paddingTop: 8,
-    overflow: 'hidden',
-  },
   sheetWide: {
     width: 520,
     maxWidth: '100%',
     maxHeight: '88%',
-    borderRadius: 28,
+    paddingTop: 0,
+  },
+  inner: {
+    flexShrink: 1,
+    paddingHorizontal: 22,
+  },
+  innerWide: {
     paddingHorizontal: 28,
     paddingVertical: 24,
   },
@@ -442,6 +427,10 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 14,
+  },
+  moodHint: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   themeGrid: {
     flexDirection: 'row',

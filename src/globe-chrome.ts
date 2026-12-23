@@ -537,7 +537,7 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
     ctx.roundRect(faceX + 0.5, faceY + 0.5, faceS - 1, faceS - 1, faceR - 0.4);
     ctx.strokeStyle = rimGrad; ctx.lineWidth = 1.0; ctx.stroke();
 
-    // Amber annunciator and the bilingual markings scale with the machined face.
+    // Amber annunciator and Russian markings scale with the machined face.
     const indX = latX + unit;
     const indY = lonY + lonH * 0.14;
     const indW = boxS * 0.103;
@@ -557,38 +557,34 @@ export function drawGlobeSurround(ctx: Ctx2D, layout: GlobeLayout, state: Surrou
     lamp.addColorStop(1, '#da7933');
     ctx.beginPath(); ctx.roundRect(indX, indY, indW, indH, 3 * unit);
     ctx.fillStyle = lamp; ctx.fill();
-    ctx.font = `500 ${6.05 * unit}px Arial, sans-serif`;
+    ctx.font = `700 ${7.4 * unit}px Arial, sans-serif`;
     ctx.fillStyle = '#412508';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('STATUS //', indX + indW / 2, indY + indH * 0.34);
-    ctx.fillText(navigating ? 'TUNING' : 'LON IND.', indX + indW / 2, indY + indH * 0.69);
+    ctx.fillText(navigating ? 'ПОИСК' : 'ПРИЁМ', indX + indW / 2, indY + indH * 0.52, indW - 4 * unit);
 
     ctx.font = `600 ${8.8 * unit}px Arial, sans-serif`;
     ctx.fillStyle = dark ? '#dee8df' : '#101613';
     ctx.textAlign = 'right';
-    ctx.fillText('LON', lonX - 7 * unit, lonY + lonH * 0.31);
-    ctx.fillText('/ Д', lonX - 7 * unit, lonY + lonH * 0.72);
+    ctx.fillText('ДОЛГ.', lonX - 7 * unit, lonY + lonH * 0.52, Math.max(20 * unit, lonX - (indX + indW) - 10 * unit));
     ctx.textAlign = 'center';
-    ctx.fillText('LAT / Ш', latX + latW / 2, latY - 10 * unit);
+    ctx.fillText('ШИР.', latX + latW / 2, latY - 10 * unit);
 
     const right = boxX + boxS - 12 * unit;
-    const readout = (y: number, title: string, subtitle: string, value: string) => {
+    const readout = (y: number, title: string, value: string) => {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'top';
       ctx.fillStyle = dark ? '#b5c1b9' : '#48554f';
-      ctx.font = `500 ${7.5 * unit}px Arial, sans-serif`;
+      ctx.font = `600 ${8.2 * unit}px Arial, sans-serif`;
       ctx.fillText(title, right, y);
-      ctx.font = `500 ${6.3 * unit}px Arial, sans-serif`;
-      ctx.fillText(subtitle, right, y + 9 * unit, 45 * unit);
-      ctx.font = `400 ${11.6 * unit}px Menlo, monospace`;
-      ctx.fillText(value, right, y + 18 * unit);
+      ctx.font = `400 ${12.6 * unit}px Menlo, monospace`;
+      ctx.fillText(value, right, y + 11.5 * unit);
     };
-    readout(boxY + 18 * unit, 'ВИТКИ', 'REVOLUTIONS', '092');
-    readout(boxY + 61 * unit, 'ПЕРИОД', 'PERIOD', '87.2');
-    ctx.font = `500 ${6.3 * unit}px Arial, sans-serif`;
-    ctx.fillText('MIN', right, boxY + 92 * unit);
+    readout(boxY + 20 * unit, 'ВИТКИ', '092');
+    readout(boxY + 60 * unit, 'ПЕРИОД', '87.2');
+    ctx.font = `600 ${6.8 * unit}px Arial, sans-serif`;
+    ctx.fillText('МИН', right, boxY + 86.5 * unit);
     const az = String((Math.round(longitude) + 360) % 360).padStart(3, '0');
-    readout(boxY + 303 * unit, 'УГОЛ', 'ANGLE', az + '°');
+    readout(boxY + 305 * unit, 'УГОЛ', az + '°');
 
     drawLonDrum(ctx, lonX, lonY, lonW, lonH, longitude, dark, accent, true);
     drawLatDrum(ctx, latX, latY, latW, latH, latitude, dark, accent, true);

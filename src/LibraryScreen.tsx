@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FavoriteHeart } from './Icons';
 import { SignalBars } from './RadioScreen';
+import { SheetFrame } from './SheetFrame';
 import { countrySummary, dayHeading } from './i18n';
 import { useRadio } from './store';
 import type { FootRow, Station } from './types';
@@ -81,90 +81,68 @@ export function LibraryScreen() {
   const currentId = current?.id ?? '';
   const now = useMemo(() => Date.now(), [r.footprint.recent]);
 
-  if (!r.libraryOpen) return null;
-
   const listBottomPad = wide ? 16 : Math.max(24, insets.bottom + 12);
 
   return (
-    <Modal
+    <SheetFrame
       visible={r.libraryOpen}
-      transparent
-      animationType="slide"
-      onRequestClose={r.closeLibrary}
+      onClose={r.closeLibrary}
+      closeLabel={t('settings-done')}
+      showToast={!r.settingsOpen}
+      sheetStyle={wide ? styles.sheetWide : { height: '86%' }}
     >
-      <View
-        style={[
-          styles.backdrop,
-          { backgroundColor: theme.scrim },
-          wide && styles.backdropWide,
-        ]}
-      >
-        <Pressable style={StyleSheet.absoluteFill} onPress={r.closeLibrary} accessibilityLabel={t('settings-done')} />
-        <View
-          accessibilityViewIsModal
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.paper,
-              borderColor: theme.borderColor,
-              borderWidth: theme.borderWidth,
-            },
-            wide
-              ? [styles.sheetWide, { borderRadius: theme.radiusSheet }]
-              : {
-                  borderTopLeftRadius: theme.radiusSheet,
-                  borderTopRightRadius: theme.radiusSheet,
-                  height: '86%',
-                },
-          ]}
-        >
-          {/* Grabber */}
-          {!wide ? (
-            <View style={styles.grabberWrap}>
-              <View style={[styles.grabber, { backgroundColor: theme.dash }]} />
-            </View>
-          ) : null}
+      {(dragHandlers) => (
+        <>
+          <View {...dragHandlers}>
+            {/* Grabber */}
+            {!wide ? (
+              <View style={styles.grabberWrap}>
+                <View style={[styles.grabber, { backgroundColor: theme.dash }]} />
+              </View>
+            ) : null}
 
-          {/* Header */}
-          <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
-            <View style={styles.headerTitleCol}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.headerTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}
-              >
-                {t('tab-library')}
-              </Text>
-              {showingHistory && r.footprint.countryCount > 0 ? (
-                <Pressable onPress={r.toggleCountries} hitSlop={6}>
-                  <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
-                    {t('recent-countries')} {r.showCountries ? '▴' : '▾'}
-                  </Text>
-                </Pressable>
-              ) : !showingHistory && (r.favoritesLoaded || r.favorites.length > 0) ? (
-                <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
-                  {r.favorites.length === 1
-                    ? t('book-station-one')
-                    : t('favs-count', { n: String(r.favorites.length) })}
+            {/* Header */}
+            <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow]}>
+              <View style={styles.headerTitleCol}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.headerTitle, { color: theme.ink, fontFamily: theme.fontTitle }]}
+                >
+                  {t('tab-library')}
                 </Text>
-              ) : null}
+                {showingHistory && r.footprint.countryCount > 0 ? (
+                  <Pressable onPress={r.toggleCountries} accessibilityRole="button" hitSlop={6}>
+                    <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                      {t('recent-countries')} {r.showCountries ? '▴' : '▾'}
+                    </Text>
+                  </Pressable>
+                ) : !showingHistory && (r.favoritesLoaded || r.favorites.length > 0) ? (
+                  <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
+                    {r.favorites.length === 1
+                      ? t('book-station-one')
+                      : t('favs-count', { n: String(r.favorites.length) })}
+                  </Text>
+                ) : null}
+              </View>
+              <Pressable
+                onPress={r.closeLibrary}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.doneBtn,
+                  {
+                    backgroundColor: theme.chipBg,
+                    borderRadius: theme.radiusCard,
+                    borderWidth: theme.borderWidth,
+                    borderColor: theme.borderColor,
+                    transform: [{ scale: pressed ? 0.96 : 1 }],
+                  },
+                ]}
+              >
+                <Text style={[styles.doneText, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+                  {t('settings-done')}
+                </Text>
+              </Pressable>
             </View>
-            <Pressable
-              onPress={r.closeLibrary}
-              style={({ pressed }) => [
-                styles.doneBtn,
-                {
-                  backgroundColor: theme.chipBg,
-                  borderRadius: theme.radiusCard,
-                  borderWidth: theme.borderWidth,
-                  borderColor: theme.borderColor,
-                  transform: [{ scale: pressed ? 0.96 : 1 }],
-                },
-              ]}
-            >
-              <Text style={[styles.doneText, { color: theme.ink, fontFamily: theme.fontTitle }]}>
-                {t('settings-done')}
-              </Text>
-            </Pressable>
           </View>
 
           {/* Segmented Control */}
@@ -233,6 +211,7 @@ export function LibraryScreen() {
                     </Text>
                     <Pressable
                       onPress={r.goRadioAndTune}
+                      accessibilityRole="button"
                       style={({ pressed }) => [
                         styles.emptyCta,
                         {
@@ -266,6 +245,7 @@ export function LibraryScreen() {
                   >
                     <Pressable
                       onPress={() => r.playStation(s)}
+                      accessibilityRole="button"
                       style={({ pressed }) => [styles.cardMain, { opacity: pressed ? 0.8 : 1 }]}
                     >
                       <StationRowContent
@@ -277,8 +257,22 @@ export function LibraryScreen() {
                       />
                     </Pressable>
                     {isCurrent && r.confirmedId === currentId && !r.scanning && !r.failedPlayer ? (
-                      <Pressable onPress={r.transport} style={styles.transportBtn}>
-                        <Text style={[styles.headerMeta, { color: theme.ink }]}>
+                      <Pressable
+                        onPress={r.transport}
+                        accessibilityRole="button"
+                        hitSlop={4}
+                        style={({ pressed }) => [
+                          styles.transportBtn,
+                          {
+                            backgroundColor: theme.chipBg,
+                            borderRadius: theme.radiusCard,
+                            borderWidth: theme.borderWidth,
+                            borderColor: theme.borderColor,
+                            opacity: pressed ? 0.72 : 1,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.transportText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
                           {r.wantPlay ? t('pause-aria') : t('play-aria')}
                         </Text>
                       </Pressable>
@@ -286,8 +280,15 @@ export function LibraryScreen() {
                     <Pressable
                       onPress={() => r.removeFav(s)}
                       disabled={r.savingFavorite}
+                      accessibilityRole="button"
                       accessibilityLabel={t('unfav-aria', { n: s.name })}
-                      style={({ pressed }) => [styles.unfavBtn, { opacity: pressed ? 0.6 : 1 }]}
+                      style={({ pressed }) => [
+                        styles.unfavBtn,
+                        {
+                          borderRadius: theme.radiusCard,
+                          opacity: r.savingFavorite ? 0.45 : pressed ? 0.6 : 1,
+                        },
+                      ]}
                     >
                       <FavoriteHeart filled size={21} theme={theme} />
                     </Pressable>
@@ -424,6 +425,7 @@ export function LibraryScreen() {
                     >
                       <Pressable
                         onPress={() => r.playStation(s)}
+                        accessibilityRole="button"
                         style={({ pressed }) => [styles.cardMain, { opacity: pressed ? 0.8 : 1 }]}
                       >
                         <StationRowContent
@@ -435,8 +437,22 @@ export function LibraryScreen() {
                         />
                       </Pressable>
                       {isCurrent && r.confirmedId === currentId && !r.scanning && !r.failedPlayer ? (
-                        <Pressable onPress={r.transport} style={styles.transportBtn}>
-                          <Text style={[styles.headerMeta, { color: theme.ink }]}>
+                        <Pressable
+                          onPress={r.transport}
+                          accessibilityRole="button"
+                          hitSlop={4}
+                          style={({ pressed }) => [
+                            styles.transportBtn,
+                            {
+                              backgroundColor: theme.chipBg,
+                              borderRadius: theme.radiusCard,
+                              borderWidth: theme.borderWidth,
+                              borderColor: theme.borderColor,
+                              opacity: pressed ? 0.72 : 1,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.transportText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
                             {r.wantPlay ? t('pause-aria') : t('play-aria')}
                           </Text>
                         </Pressable>
@@ -447,33 +463,18 @@ export function LibraryScreen() {
               }}
             />
           )}
-        </View>
-      </View>
-    </Modal>
+        </>
+      )}
+    </SheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdropWide: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  sheet: {
-    width: '100%',
-    paddingTop: 8,
-    overflow: 'hidden',
-  },
   sheetWide: {
     width: 560,
     maxWidth: '100%',
     height: '82%',
     maxHeight: 720,
-    borderRadius: 28,
     paddingTop: 18,
   },
   grabberWrap: {
@@ -586,7 +587,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 8,
     borderRadius: 16,
-    gap: 8,
+    gap: 10,
   },
   cardMain: {
     flex: 1,
@@ -630,15 +631,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   transportBtn: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: 52,
+    minHeight: 36,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  transportText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   unfavBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    marginLeft: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

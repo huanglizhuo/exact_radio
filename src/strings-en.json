@@ -125,5 +125,12 @@
   "share-aria": "Share station postcard",
   "share-copied": "Station postcard link copied",
   "share-postcard": "{flag} Listening to {name} · {place}",
-  "share-postcard-time": "{flag} Listening to {name} · {place} (~{time} local)"
+  "share-postcard-time": "{flag} Listening to {name} · {place} (~{time} local)",
+  "toast-undo": "Undo",
+  "fav-removed-toast": "Removed {name} from favorites",
+  "fav-restored-toast": "Restored {name} to favorites",
+  "mood-set-toast": "Mood set to {mood} — applies on next shuffle",
+  "mood-clear-toast": "Mood filter cleared — applies on next shuffle",
+  "mood-active-hint": "Active mood: {mood} · applies on next shuffle, tap again to clear",
+  "mood-idle-hint": "No mood filter active · shuffle covers stations worldwide"
 }

@@ -121,7 +121,18 @@ test('Soyuz aligns the two drums with the sight across screen sizes', () => {
 test('Soyuz follows the station and distinguishes an exact pin from a country fallback', () => {
   const options = { theme: 'soyuz', size: 390 };
   const station = render('AE', [24.45, 54.4], options);
-  expect(station.labels).toContain('LON IND.');
+  expect(station.labels).toContain('ПРИЁМ');
+  expect(station.labels).toContain('ДОЛГ.');
+  expect(station.labels).toContain('ШИР.');
+  expect(station.labels).toContain('ВИТКИ');
+  expect(station.labels).toContain('ПЕРИОД');
+  expect(station.labels).toContain('МИН');
+  expect(station.labels).toContain('УГОЛ');
+  expect(station.labels).not.toContain('LON IND.');
+  expect(station.labels).not.toContain('REVOLUTIONS');
+  expect(station.labels).not.toContain('PERIOD');
+  expect(station.labels).not.toContain('ANGLE');
+  expect(station.labels).not.toContain('MIN');
   expect(station.labels).toContain('40°E');
   expect(station.labels).toContain('60°E');
   expect(station.labels.join(' ')).toContain('UNITED ARAB EMIRATES');
@@ -130,8 +141,9 @@ test('Soyuz follows the station and distinguishes an exact pin from a country fa
   expect(fallback.labels).toContain('JAPAN');
   expect(fallback.strokes).not.toContain('#d76d36');
   const scanning = render('JP', null, { ...options, searching: true });
-  expect(scanning.labels).toContain('TUNING');
-  expect(scanning.labels).not.toContain('LON IND.');
+  expect(scanning.labels).toContain('ПОИСК');
+  expect(scanning.labels).not.toContain('ПРИЁМ');
+  expect(scanning.labels).not.toContain('TUNING');
 });
 
 test('getTheme returns distinct palettes for all 4 themes and keeps matrix always dark', () => {

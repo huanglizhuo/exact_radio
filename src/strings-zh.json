@@ -125,5 +125,12 @@
   "share-aria": "分享电台明信片",
   "share-copied": "已复制电台明信片链接",
   "share-postcard": "{flag} 正在收听「{name}」· {place}",
-  "share-postcard-time": "{flag} 正在收听「{name}」· {place}（当地约 {time}）"
+  "share-postcard-time": "{flag} 正在收听「{name}」· {place}（当地约 {time}）",
+  "toast-undo": "撤销",
+  "fav-removed-toast": "已取消收藏「{name}」",
+  "fav-restored-toast": "已恢复收藏「{name}」",
+  "mood-set-toast": "已切换为「{mood}」，下次随便听听生效",
+  "mood-clear-toast": "已关闭氛围筛选，下次随便听听生效",
+  "mood-active-hint": "当前氛围：{mood} · 下次随便听听生效，再次点击可关闭",
+  "mood-idle-hint": "未开启氛围筛选 · 随便听听将覆盖全球电台"
 }

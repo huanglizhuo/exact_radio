@@ -146,7 +146,7 @@ const THEMES: Record<GlobeTheme, { light: Palette; dark: Palette }> = {
       iconCream: '#EFF1EC',
       amber: '#C47B2B',
       brand: '#E6994A',
-      brandDeep: '#B86F24',
+      brandDeep: '#914F12',
       brandInk: '#1F2421',
       navAccent: '#2F7D57',
       lampIdle: '#2F7D57',

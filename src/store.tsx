@@ -1,8 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Linking, Platform, useColorScheme, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import {
-  extractStationIdFromUrl,
-  fetchStationById,
   lastStation,
   loadFavorites,
   loadFootprint,
@@ -29,7 +27,8 @@ const EMPTY_FOOTPRINT: Footprint = { latest: null, countryCount: 0, stationCount
 
 export interface ToastState {
   text: string;
-  action: '' | 'retune' | 'filters';
+  action: '' | 'retune' | 'filters' | 'undo';
+  undoStation?: Station;
   rev: number;
 }
 
@@ -115,7 +114,7 @@ export interface RadioContextValue {
   reloadFavorites: () => void;
   // Toast
   toast: ToastState | null;
-  showToast: (text: string, action?: '' | 'retune' | 'filters') => void;
+  showToast: (text: string, action?: '' | 'retune' | 'filters' | 'undo', undoStation?: Station) => void;
   tapToast: () => void;
   clearToast: () => void;
   // Actions
@@ -348,9 +347,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     };
   }, [abortActiveRequest]);
 
-  const showToast = useCallback((text: string, action: '' | 'retune' | 'filters' = '') => {
+  const showToast = useCallback((text: string, action: '' | 'retune' | 'filters' | 'undo' = '', undoStation?: Station) => {
     toastRevRef.current += 1;
-    setToast({ text, action, rev: toastRevRef.current });
+    setToast({ text, action, undoStation, rev: toastRevRef.current });
   }, []);
 
   const clearToast = useCallback(() => {
@@ -392,7 +391,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       });
   }, [isZh]);
 
-  // Initial load: prefs, favorites, footprint, deep link (?station=<uuid>), or last station.
+  // Initial load: prefs, favorites, footprint, and restore last listened station.
   useEffect(() => {
     let alive = true;
     loadPrefs().then((p) => {
@@ -406,54 +405,16 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       if (alive) setFootprint(fp);
     }).catch(() => undefined);
 
-    const restoreFallback = () => {
-      lastStation(isZh).then((station) => {
-        if (!alive || !station || currentRef.current || tuningRef.current) return;
-        setCurrent(station);
-        setConfirmedId(station.id);
-        setWantPlay(false);
-        setStatus('idle');
-      }).catch(() => undefined);
-    };
+    lastStation(isZh).then((station) => {
+      if (!alive || !station || currentRef.current || tuningRef.current) return;
+      setCurrent(station);
+      setConfirmedId(station.id);
+      setWantPlay(false);
+      setStatus('idle');
+    }).catch(() => undefined);
 
-    let deepLinkController: AbortController | null = null;
-    const applyInitialUrl = (rawUrl: string | null | undefined) => {
-      const deepLinkId = extractStationIdFromUrl(rawUrl);
-      if (!deepLinkId) {
-        restoreFallback();
-        return;
-      }
-      deepLinkController = new AbortController();
-      fetchStationById(deepLinkId, isZh, deepLinkController.signal).then((station) => {
-        if (!alive || currentRef.current || tuningRef.current) return;
-        if (station) {
-          setCurrent(station);
-          setConfirmedId(station.id);
-          setNamedPlayback(true);
-          setWantPlay(false);
-          setStatus('idle');
-        } else {
-          restoreFallback();
-        }
-      }).catch(() => {
-        if (alive) restoreFallback();
-      });
-    };
-
-    if (Platform.OS === 'web') {
-      applyInitialUrl(typeof window !== 'undefined' ? window.location?.href : '');
-    } else {
-      Linking.getInitialURL()
-        .then((initialUrl) => {
-          if (alive) applyInitialUrl(initialUrl);
-        })
-        .catch(() => {
-          if (alive) restoreFallback();
-        });
-    }
     return () => {
       alive = false;
-      deepLinkController?.abort();
     };
   }, [isZh, utcOffset, reloadFavorites]);
 
@@ -927,47 +888,6 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     [isZh, abandonAimCandidate, clearToast, runAimSweep],
   );
 
-  const playStation = useCallback(
-    (s: Station) => {
-      abortActiveRequest();
-      if (tuningRef.current) dialRevRef.current += 1;
-      setRelaxedGenre(false);
-      clearAim();
-      setNamedPlayback(true);
-      setAutoLeft(0);
-      setLibraryOpen(false);
-      startStation(s, []);
-    },
-    [abortActiveRequest, clearAim, startStation],
-  );
-
-  const playStationRef = useRef(playStation);
-  playStationRef.current = playStation;
-
-  // Handle shared station deep links while the app is already running on native platforms.
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    let urlController: AbortController | null = null;
-    const sub = Linking.addEventListener('url', ({ url }) => {
-      const stationId = extractStationIdFromUrl(url);
-      if (!stationId) return;
-      urlController?.abort();
-      const controller = new AbortController();
-      urlController = controller;
-      fetchStationById(stationId, isZh, controller.signal)
-        .then((station) => {
-          if (controller.signal.aborted || !station) return;
-          setSettingsOpen(false);
-          playStationRef.current(station);
-        })
-        .catch(() => undefined);
-    });
-    return () => {
-      urlController?.abort();
-      sub.remove();
-    };
-  }, [isZh]);
-
   const retry = useCallback(() => {
     const cur = currentRef.current;
     if (!cur) return;
@@ -990,6 +910,39 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setErrorCode('');
     }
   }, [pausePlayback, retry, tune]);
+
+  const playStation = useCallback(
+    (s: Station) => {
+      const isSameCurrent =
+        s.id === currentRef.current?.id && !tuningRef.current && !autoPendingRef.current;
+      if (isSameCurrent) {
+        setLibraryOpen(false);
+        if (
+          wantPlayRef.current &&
+          (statusRef.current === 'playing' ||
+            statusRef.current === 'loading' ||
+            statusRef.current === 'reconnecting')
+        ) {
+          return;
+        }
+        if (statusRef.current === 'failed') {
+          retry();
+        } else {
+          transport();
+        }
+        return;
+      }
+      abortActiveRequest();
+      if (tuningRef.current) dialRevRef.current += 1;
+      setRelaxedGenre(false);
+      clearAim();
+      setNamedPlayback(true);
+      setAutoLeft(0);
+      setLibraryOpen(false);
+      startStation(s, []);
+    },
+    [abortActiveRequest, clearAim, startStation, retry, transport],
+  );
 
   const togglePlay = useCallback(() => {
     if (tuningRef.current && statusRef.current !== 'failed') tune();
@@ -1017,8 +970,19 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       clearToast();
       setLibraryOpen(false);
       setSettingsOpen(true);
+    } else if (toast.action === 'undo' && toast.undoStation) {
+      const station = toast.undoStation;
+      clearToast();
+      setSavingFavorite(true);
+      setFavorite(station, true, undefined, isZh)
+        .then((list) => {
+          setFavorites(list);
+          showToast(t('fav-restored-toast', { name: station.name }));
+        })
+        .catch(() => showToast(t('favorites-write-error')))
+        .finally(() => setSavingFavorite(false));
     }
-  }, [toast, clearToast, runAimSweep, tune]);
+  }, [toast, clearToast, runAimSweep, tune, isZh, showToast, t]);
 
   // Favorites
   const toggleFav = useCallback(() => {
@@ -1037,7 +1001,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       if (savingFavorite) return;
       setSavingFavorite(true);
       setFavorite(s, false, undefined, isZh)
-        .then((list) => setFavorites(list))
+        .then((list) => {
+          setFavorites(list);
+          showToast(t('fav-removed-toast', { name: s.name }), 'undo', s);
+        })
         .catch(() => showToast(t('favorites-write-error')))
         .finally(() => setSavingFavorite(false));
     },
@@ -1069,8 +1036,13 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       const target: MoodPreset = moodRef.current === next ? '' : next;
       setMood(target);
       persistPrefs({ ...currentPrefsObj(), mood: target });
+      showToast(
+        target
+          ? t('mood-set-toast', { mood: moodName(t, target) })
+          : t('mood-clear-toast'),
+      );
     },
-    [persistPrefs],
+    [persistPrefs, showToast, t],
   );
 
   // Theme switching is temporarily disabled (locked to Soyuz IMP); will be supported in the future.
