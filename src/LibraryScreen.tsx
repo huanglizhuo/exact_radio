@@ -1,13 +1,15 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FavoriteHeart } from './Icons';
+import { loadAvailableCountryCodes, searchCountries } from './radio';
 import { SignalBars } from './RadioScreen';
 import { SheetFrame } from './SheetFrame';
 import { countrySummary, dayHeading } from './i18n';
@@ -73,6 +75,74 @@ function StationRowContent({
   );
 }
 
+function CountryList({ bottomPad }: { bottomPad: number }) {
+  const { uiTheme: theme, t, isZh, wide, aimCountry } = useRadio();
+  const [query, setQuery] = useState('');
+  const [available, setAvailable] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    const request = new AbortController();
+    // Offline the full list still shows; an empty country is reported when it is tuned.
+    loadAvailableCountryCodes(request.signal).then(setAvailable).catch(() => undefined);
+    return () => request.abort();
+  }, []);
+
+  const countries = useMemo(() => searchCountries(query, isZh, available), [query, isZh, available]);
+  const sidePad = wide ? 28 : 20;
+
+  return (
+    <>
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder={t('countries-search')}
+        placeholderTextColor={theme.muted}
+        accessibilityLabel={t('countries-search')}
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+        returnKeyType="search"
+        style={[
+          styles.countryInput,
+          {
+            marginHorizontal: sidePad,
+            color: theme.ink,
+            backgroundColor: theme.panel,
+            borderColor: theme.dash,
+            borderRadius: theme.radiusCard,
+            fontFamily: theme.fontMeta,
+          },
+        ]}
+      />
+      <FlatList
+        data={countries}
+        keyExtractor={(c) => c.cc}
+        initialNumToRender={16}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={{ paddingHorizontal: sidePad, paddingBottom: bottomPad }}
+        ListEmptyComponent={
+          <Text style={[styles.emptyBody, { color: theme.muted, textAlign: 'center', paddingVertical: 36 }]}>
+            {t('countries-none')}
+          </Text>
+        }
+        renderItem={({ item: c }) => (
+          <Pressable
+            onPress={() => aimCountry(c)}
+            accessibilityRole="button"
+            accessibilityLabel={c.label}
+            style={({ pressed }) => [styles.countryRow, { borderBottomColor: theme.dash, opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text style={styles.flagText}>{c.flag}</Text>
+            <Text numberOfLines={1} style={[styles.countryName, { color: theme.ink, fontFamily: theme.fontTitle }]}>
+              {c.label}
+            </Text>
+          </Pressable>
+        )}
+      />
+    </>
+  );
+}
+
 export function LibraryScreen() {
   const r = useRadio();
   const { uiTheme: theme, t, wide, current } = r;
@@ -116,7 +186,7 @@ export function LibraryScreen() {
                       {t('recent-countries')} {r.showCountries ? '▴' : '▾'}
                     </Text>
                   </Pressable>
-                ) : !showingHistory && (r.favoritesLoaded || r.favorites.length > 0) ? (
+                ) : r.bookTab === 'favorites' && (r.favoritesLoaded || r.favorites.length > 0) ? (
                   <Text style={[styles.headerMeta, { color: theme.muted, fontFamily: theme.fontMeta }]}>
                     {r.favorites.length === 1
                       ? t('book-station-one')
@@ -158,7 +228,7 @@ export function LibraryScreen() {
               wide ? { marginHorizontal: 28, marginBottom: 14, maxWidth: 360 } : { marginHorizontal: 20, marginBottom: 10 },
             ]}
           >
-            {(['favorites', 'history'] as const).map((section) => {
+            {(['favorites', 'history', 'countries'] as const).map((section) => {
               const active = r.bookTab === section;
               return (
                 <Pressable
@@ -178,7 +248,7 @@ export function LibraryScreen() {
                       { color: active ? theme.ink : theme.muted, fontFamily: theme.fontTitle },
                     ]}
                   >
-                    {section === 'history' ? t('tab-footprint') : t('tab-favorites')}
+                    {t(section === 'history' ? 'tab-footprint' : section === 'countries' ? 'tab-countries' : 'tab-favorites')}
                   </Text>
                 </Pressable>
               );
@@ -186,7 +256,9 @@ export function LibraryScreen() {
           </View>
 
           {/* Favorites Tab */}
-          {!showingHistory ? (
+          {r.bookTab === 'countries' ? (
+            <CountryList bottomPad={listBottomPad} />
+          ) : !showingHistory ? (
             <FlatList<Station>
               data={r.favorites}
               keyExtractor={(s) => s.id}
@@ -470,6 +542,26 @@ export function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
+  countryInput: {
+    flexShrink: 0,
+    height: 44,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    // Below 16px, iOS Safari zooms the page on focus.
+    fontSize: 16,
+  },
+  countryRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  countryName: {
+    flex: 1,
+    fontSize: 16,
+  },
   sheetWide: {
     width: 560,
     maxWidth: '100%',

@@ -160,3 +160,21 @@ export function ThemeGlyph({ kind, active, theme }: { kind: string; active: bool
     </Svg>
   );
 }
+
+export function SearchIcon({ color, size = 21 }: { color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={10.8} cy={10.8} r={6.3} fill="none" stroke={color} strokeWidth={1.8} />
+      <Path d="M15.5 15.5 20.5 20.5" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export function PreviousIcon({ color, size = 22 }: { color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M6 5.5v13" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M18.5 5.8v12.4L9.5 12z" fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+    </Svg>
+  );
+}

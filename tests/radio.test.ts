@@ -4,6 +4,8 @@ import {
   countriesInLocalHours,
   estimateLocalTime,
   extractStationIdFromUrl,
+  searchCountries,
+  stationLink,
   fetchStationById,
   isSomaStation,
   lastStation,
@@ -557,4 +559,21 @@ test('extractStationIdFromUrl parses station and s query params across URL forma
   expect(extractStationIdFromUrl('')).toBe('');
   expect(extractStationIdFromUrl(null)).toBe('');
   expect(extractStationIdFromUrl(undefined)).toBe('');
+});
+
+test('stationLink round-trips through extractStationIdFromUrl', () => {
+  expect(extractStationIdFromUrl(stationLink('960e57c5-0601-11e8-ae97-52543be04c81'))).toBe(
+    '960e57c5-0601-11e8-ae97-52543be04c81',
+  );
+});
+
+test('searchCountries matches Chinese, English and ISO codes and honours availability', () => {
+  const codes = (q: string, zh: boolean, available: Set<string> | null = null) =>
+    searchCountries(q, zh, available).map((c) => c.cc);
+  expect(codes('日本', false)).toEqual(['JP']);
+  expect(codes(' JAPAN ', true)).toEqual(['JP']);
+  expect(codes('jp', true)).toEqual(['JP']);
+  expect(codes('', true, new Set(['JP', 'VA'])).sort()).toEqual(['JP', 'VA']);
+  expect(codes('jp', true, new Set(['FR']))).toEqual([]);
+  expect(codes('no such place', false)).toEqual([]);
 });

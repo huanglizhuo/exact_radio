@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Platform, useColorScheme, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Linking, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import {
+  extractStationIdFromUrl,
+  fetchStationById,
   lastStation,
   loadFavorites,
   loadFootprint,
@@ -12,22 +14,26 @@ import {
   setFavorite,
   shuffleStation,
   tuneAtLocation,
+  type CountryChoice,
 } from './radio';
 import { createTranslator, detectLocale, moodName, type TFunc } from './i18n';
 import { useAudio } from './useAudio';
 import { getTheme, type Palette } from './theme';
 import type { Footprint, MoodPreset, Station } from './types';
 
-export type BookTab = 'favorites' | 'history';
+export type BookTab = 'favorites' | 'history' | 'countries';
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'reconnecting' | 'failed';
 
 const AIM_ATTEMPT_LIMIT = 5;
+const BACK_STACK_LIMIT = 30;
 const RECONNECT_DELAYS_MS = [1500, 3000, 5000] as const;
 const EMPTY_FOOTPRINT: Footprint = { latest: null, countryCount: 0, stationCount: 0, countries: [], recent: [] };
 
+export type ToastAction = '' | 'retune' | 'filters' | 'undo' | 'nearby';
+
 export interface ToastState {
   text: string;
-  action: '' | 'retune' | 'filters' | 'undo';
+  action: ToastAction;
   undoStation?: Station;
   rev: number;
 }
@@ -44,6 +50,7 @@ export interface RadioContextValue {
   // Navigation / sheets
   libraryOpen: boolean;
   openLibrary: () => void;
+  openCountries: () => void;
   closeLibrary: () => void;
   bookTab: BookTab;
   setBookTab: (tab: BookTab) => void;
@@ -78,6 +85,7 @@ export interface RadioContextValue {
   playing: boolean;
   buffering: boolean;
   scanning: boolean;
+  connecting: boolean;
   tuning: boolean;
   showStation: boolean;
   failedPlayer: boolean;
@@ -88,10 +96,8 @@ export interface RadioContextValue {
   relaxedGenre: boolean;
   tuningHint: string;
   aimMode: boolean;
-  aimEmpty: boolean;
-  aimNearby: boolean;
-  aimControls: boolean;
-  aimOriginLabel: string;
+  countryEmpty: boolean;
+  canSearchNearby: boolean;
   globeSearching: boolean;
   globeAiming: boolean;
   globeDragged: boolean;
@@ -114,11 +120,13 @@ export interface RadioContextValue {
   reloadFavorites: () => void;
   // Toast
   toast: ToastState | null;
-  showToast: (text: string, action?: '' | 'retune' | 'filters' | 'undo', undoStation?: Station) => void;
+  showToast: (text: string, action?: ToastAction, undoStation?: Station) => void;
   tapToast: () => void;
   clearToast: () => void;
   // Actions
   tune: () => void;
+  canGoBack: boolean;
+  playPrevious: () => void;
   playStation: (s: Station) => void;
   togglePlay: () => void;
   transport: () => void;
@@ -129,6 +137,7 @@ export interface RadioContextValue {
   cancelAim: () => void;
   beginGlobeAim: () => void;
   settleGlobeAim: (lat: number, lon: number) => void;
+  aimCountry: (country: CountryChoice) => void;
   cancelGlobeAim: () => void;
 }
 
@@ -250,6 +259,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
 
   // Playback & tuning state
   const [current, setCurrent] = useState<Station | null>(null);
+  const [backStack, setBackStack] = useState<Station[]>([]);
+  const [searchRev, setSearchRev] = useState(0);
   const [confirmedId, setConfirmedId] = useState('');
   const [heard, setHeard] = useState(false);
   const [wantPlay, setWantPlay] = useState(false);
@@ -347,7 +358,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     };
   }, [abortActiveRequest]);
 
-  const showToast = useCallback((text: string, action: '' | 'retune' | 'filters' | 'undo' = '', undoStation?: Station) => {
+  const showToast = useCallback((text: string, action: ToastAction = '', undoStation?: Station) => {
     toastRevRef.current += 1;
     setToast({ text, action, undoStation, rev: toastRevRef.current });
   }, []);
@@ -402,7 +413,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     });
     reloadFavorites();
     loadFootprint(isZh, utcOffset, '').then((fp) => {
-      if (alive) setFootprint(fp);
+      if (!alive) return;
+      setFootprint(fp);
+      const heardBefore = fp.recent.slice(0, BACK_STACK_LIMIT).map((row) => row.station).reverse();
+      setBackStack((stack) => [...heardBefore.filter((h) => !stack.some((s) => s.id === h.id)), ...stack]);
     }).catch(() => undefined);
 
     lastStation(isZh).then((station) => {
@@ -423,22 +437,28 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const hasCurrent = currentId !== '';
   const playing = wantPlay && status === 'playing';
   const buffering = wantPlay && status === 'loading' && !tuning;
-  const showStation = hasCurrent && confirmedId === currentId && !tuning && !autoPending && !aimEmpty;
+  const showStation = hasCurrent && confirmedId === currentId && !tuning && !autoPending;
   const scanning =
-    aimEmpty || tuning || autoPending || (!showStation && wantPlay && (status === 'loading' || status === 'reconnecting'));
+    tuning || autoPending || (!showStation && wantPlay && (status === 'loading' || status === 'reconnecting'));
+  // A station was picked and its stream is starting; nothing has been heard yet.
+  const connecting = scanning && !tuning && !autoPending;
   const failedPlayer = status === 'failed' && !autoPending && !tuning;
   const shuffleLocked = tuning || (autoPending && !aimMode);
   const favoriteDisabled = !showStation || savingFavorite;
   const isFav = showStation && favorites.some((f) => f.id === currentId);
   const radioVisible = appActive && !settingsOpen && !libraryOpen;
   const globeSearching = (tuning || autoPending) && !aimMode;
-  const aimControls = aimMode && scanning && (aimEmpty || aimAttempt >= 2 || aimNearby);
+  // With a station still on, an empty country is reported by toast and the station stays in place.
+  const countryEmpty = aimEmpty && !hasCurrent;
+  const canSearchNearby = countryEmpty || (aimMode && scanning && !aimNearby && aimAttempt >= 2);
+  const backTargets = useMemo(() => backStack.filter((s) => s.id !== currentId), [backStack, currentId]);
+  const canGoBack = backTargets.length > 0;
   const curStream = current
     ? triedFallback && current.fallback
       ? current.fallback
       : current.stream
     : '';
-  const playStatic = tuningStatic && !aimEmpty && (scanning || buffering) && !staticTimedOut && !muted && radioVisible;
+  const playStatic = tuningStatic && (scanning || buffering) && !staticTimedOut && !muted && radioVisible;
 
   const reconnectingActive = wantPlay && (status === 'reconnecting' || (status === 'loading' && reconnectTry > 0));
 
@@ -487,12 +507,12 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const filterSummary = useMemo(() => (mood ? moodName(t, mood) : ''), [mood, t]);
 
   const tuningHint =
-    !tuning && !autoPending && !aimEmpty && hasCurrent
+    connecting
       ? t('connecting-stream')
+      : countryEmpty
+      ? t('country-empty', { country: aimOriginLabel })
       : !aimMode
       ? t('tuning-sub')
-      : aimEmpty
-      ? t('country-empty', { country: aimOriginLabel })
       : aimNearby
       ? t('tuning-nearby', { country: aimOriginLabel, count: String(aimAttempt) })
       : t('tuning-country', { country: aimOriginLabel, attempt: String(aimAttempt), count: String(AIM_ATTEMPT_LIMIT) });
@@ -578,13 +598,13 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
 
   // Search deadline (30s)
   useEffect(() => {
-    if (!scanning || aimEmpty) return;
+    if (!scanning) return;
     const timer = setTimeout(() => {
       cancelAim();
       showToast(t('search-timeout'), 'retune');
     }, 30000);
     return () => clearTimeout(timer);
-  }, [scanning, aimEmpty]);
+  }, [scanning, searchRev]);
 
   const clearAim = useCallback(() => {
     setAimEmpty(false);
@@ -593,6 +613,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     setAimOriginCc('');
     setAimOriginLabel('');
     setAimAttempt(1);
+    setToast((prev) => (prev?.action === 'nearby' ? null : prev));
   }, []);
 
   const beginPlayback = useCallback(() => {
@@ -609,6 +630,10 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const startStation = useCallback(
     (s: Station, prior: string[]) => {
       attemptedRef.current = [...prior, s.id];
+      const left = currentRef.current;
+      if (left && left.id !== s.id && confirmedIdRef.current === left.id) {
+        setBackStack((stack) => [...stack.filter((x) => x.id !== left.id), left].slice(-BACK_STACK_LIMIT));
+      }
       setConfirmedId('');
       setCurrent(s);
       setHeard(false);
@@ -625,6 +650,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setWantPlay(false);
       setErrorCode('');
       setStatus('idle');
+    } else if (statusRef.current === 'failed') {
+      setWantPlay(false);
     }
   }, []);
 
@@ -639,7 +666,14 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const failedSweep = useCallback(
     (note: string, isAim: boolean, isNearby: boolean, attempt: number, originLabel: string) => {
       if (isAim && !isNearby && note === 'empty') {
+        const cur = currentRef.current;
+        const stationKept = !!cur && confirmedIdRef.current === cur.id;
+        abandonAimCandidate();
+        // Leave aim mode so the kept station owns the screen, globe and controls again.
+        // The aim origin stays set for searchNearby.
+        setAimMode(false);
         setAimEmpty(true);
+        if (stationKept) showToast(t('country-empty', { country: originLabel }), 'nearby');
       } else if (isAim && !isNearby) {
         setAutoPending(true);
       } else {
@@ -661,7 +695,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [showToast, t],
+    [abandonAimCandidate, showToast, t],
   );
 
   const runShuffleSweep = useCallback(
@@ -724,15 +758,19 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     [abortActiveRequest, isZh, startStation, showToast, t, failedSweep],
   );
 
-  const tune = useCallback(() => {
-    if (shuffleLocked) return;
+  const startShuffle = useCallback(() => {
+    setSearchRev((n) => n + 1);
     setNamedPlayback(false);
     setAutoPending(false);
     setAutoLeft(2);
     attemptedRef.current = [];
     const curId = currentRef.current?.id;
     runShuffleSweep(curId ? [curId] : []);
-  }, [shuffleLocked, runShuffleSweep]);
+  }, [runShuffleSweep]);
+
+  const tune = useCallback(() => {
+    if (!shuffleLocked) startShuffle();
+  }, [shuffleLocked, startShuffle]);
 
   const replacementOrStop = useCallback(
     (code: string) => {
@@ -819,19 +857,29 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   }, [autoPending, aimMode, wantPlay, runAimSweep, runShuffleSweep]);
 
   const cancelAim = useCallback(() => {
-    const pauseCandidate = !tuningRef.current && !!currentRef.current && wantPlayRef.current && !autoPendingRef.current;
+    const candidate = currentRef.current;
+    const pauseCandidate = !tuningRef.current && !!candidate && wantPlayRef.current && !autoPendingRef.current;
+    const unheard = !!candidate && !heardRef.current && confirmedIdRef.current !== candidate.id;
+    const lastHeard = backTargets[backTargets.length - 1];
     abortActiveRequest();
     abandonAimCandidate();
     dialRevRef.current += 1;
     setDialRev(dialRevRef.current);
     setTuning(false);
     if (pauseCandidate) pausePlayback();
+    if (unheard && lastHeard) {
+      // The candidate already replaced the last station; put that one back, paused.
+      setCurrent(lastHeard);
+      setConfirmedId(lastHeard.id);
+      setTriedFallback(false);
+    }
     clearAim();
     clearToast();
-  }, [abortActiveRequest, abandonAimCandidate, pausePlayback, clearAim, clearToast]);
+  }, [backTargets, abortActiveRequest, abandonAimCandidate, pausePlayback, clearAim, clearToast]);
 
   const searchNearby = useCallback(() => {
     abandonAimCandidate();
+    setAimMode(true);
     setAimEmpty(false);
     setAimNearby(true);
     runAimSweep(
@@ -860,13 +908,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     setGlobeAiming(false);
   }, []);
 
-  const settleGlobeAim = useCallback(
-    (lat: number, lon: number) => {
-      const aim = resolveAim(lat, lon, isZh);
-      if (!aim.cc) {
-        setGlobeAiming(false);
-        return;
-      }
+  const startAim = useCallback(
+    (aim: Pick<CountryChoice, 'cc' | 'label' | 'lat' | 'lon'>) => {
+      setSearchRev((n) => n + 1);
       abandonAimCandidate();
       clearToast();
       setNamedPlayback(false);
@@ -885,7 +929,25 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       setAimAttempt(1);
       runAimSweep(aim.lat, aim.lon, aim.cc, aim.label, false, 1, []);
     },
-    [isZh, abandonAimCandidate, clearToast, runAimSweep],
+    [abandonAimCandidate, clearToast, runAimSweep],
+  );
+
+  const settleGlobeAim = useCallback(
+    (lat: number, lon: number) => {
+      const aim = resolveAim(lat, lon, isZh);
+      startAim(aim);
+      // Oceans resolve to the nearest country; say so, or the globe seems to ignore the drop point.
+      if (!aim.exact) showToast(t('aim-snapped', { country: aim.label }));
+    },
+    [isZh, startAim, showToast, t],
+  );
+
+  const aimCountry = useCallback(
+    (country: CountryChoice) => {
+      setLibraryOpen(false);
+      startAim(country);
+    },
+    [startAim],
   );
 
   const retry = useCallback(() => {
@@ -934,6 +996,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       }
       abortActiveRequest();
       if (tuningRef.current) dialRevRef.current += 1;
+      setSearchRev((n) => n + 1);
       setRelaxedGenre(false);
       clearAim();
       setNamedPlayback(true);
@@ -943,6 +1006,40 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     },
     [abortActiveRequest, clearAim, startStation, retry, transport],
   );
+
+  const playPrevious = useCallback(() => {
+    const previous = backTargets[backTargets.length - 1];
+    if (!previous) return;
+    playStation(previous);
+    setBackStack(backTargets.slice(0, -1));
+  }, [backTargets, playStation]);
+
+  // Shared station links: ?station=<uuid>
+  const openStationLink = async (url: string | null | undefined) => {
+    const id = extractStationIdFromUrl(url);
+    if (!id) return;
+    const station = await fetchStationById(id, isZh);
+    if (!station) {
+      showToast(t('share-link-failed'));
+    } else if (Platform.OS !== 'web') {
+      playStation(station);
+    } else if (!tuningRef.current && !wantPlayRef.current) {
+      // Browsers block sound before a gesture, so wait on the station instead of failing.
+      setCurrent(station);
+      setConfirmedId(station.id);
+      setStatus('idle');
+      setNamedPlayback(true);
+      setAutoLeft(0);
+    }
+  };
+  const openStationLinkRef = useRef(openStationLink);
+  openStationLinkRef.current = openStationLink;
+
+  useEffect(() => {
+    Linking.getInitialURL().then((url) => openStationLinkRef.current(url)).catch(() => undefined);
+    const sub = Linking.addEventListener('url', ({ url }) => openStationLinkRef.current(url));
+    return () => sub.remove();
+  }, []);
 
   const togglePlay = useCallback(() => {
     if (tuningRef.current && statusRef.current !== 'failed') tune();
@@ -966,6 +1063,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       } else {
         tune();
       }
+    } else if (toast.action === 'nearby') {
+      clearToast();
+      searchNearby();
     } else if (toast.action === 'filters') {
       clearToast();
       setLibraryOpen(false);
@@ -982,7 +1082,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
         .catch(() => showToast(t('favorites-write-error')))
         .finally(() => setSavingFavorite(false));
     }
-  }, [toast, clearToast, runAimSweep, tune, isZh, showToast, t]);
+  }, [toast, clearToast, runAimSweep, searchNearby, tune, isZh, showToast, t]);
 
   // Favorites
   const toggleFav = useCallback(() => {
@@ -1034,15 +1134,17 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const selectMood = useCallback(
     (next: MoodPreset) => {
       const target: MoodPreset = moodRef.current === next ? '' : next;
+      moodRef.current = target;
       setMood(target);
       persistPrefs({ ...currentPrefsObj(), mood: target });
-      showToast(
-        target
-          ? t('mood-set-toast', { mood: moodName(t, target) })
-          : t('mood-clear-toast'),
-      );
+      if (target) {
+        setSettingsOpen(false);
+        startShuffle();
+      } else {
+        showToast(t('mood-clear-toast'));
+      }
     },
-    [persistPrefs, showToast, t],
+    [persistPrefs, startShuffle, showToast, t],
   );
 
   // Theme switching is temporarily disabled (locked to Soyuz IMP); will be supported in the future.
@@ -1080,6 +1182,11 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     refreshFootprint(historyCountry);
   }, [refreshFootprint, historyCountry]);
 
+  const openCountries = useCallback(() => {
+    setBookTab('countries');
+    setLibraryOpen(true);
+  }, []);
+
   const closeLibrary = useCallback(() => {
     setLibraryOpen(false);
   }, []);
@@ -1116,7 +1223,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     [refreshFootprint],
   );
 
-  // Web keyboard shortcuts: Space play/pause, ArrowRight shuffle, Escape close sheets
+  // Web keyboard shortcuts: Space play/pause, ArrowRight shuffle, ArrowLeft previous, Escape close sheets
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
@@ -1137,11 +1244,14 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         tune();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        playPrevious();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, libraryOpen, togglePlay, tune]);
+  }, [settingsOpen, libraryOpen, togglePlay, tune, playPrevious]);
 
   // Audio callbacks
   useAudio(
@@ -1220,6 +1330,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       utcOffset,
       libraryOpen,
       openLibrary,
+      openCountries,
       closeLibrary,
       bookTab,
       setBookTab,
@@ -1250,6 +1361,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       playing,
       buffering,
       scanning,
+      connecting,
       tuning,
       showStation,
       failedPlayer,
@@ -1260,10 +1372,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       relaxedGenre,
       tuningHint,
       aimMode,
-      aimEmpty,
-      aimNearby,
-      aimControls,
-      aimOriginLabel,
+      countryEmpty,
+      canSearchNearby,
       globeSearching,
       globeAiming,
       globeDragged,
@@ -1287,6 +1397,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       tapToast,
       clearToast,
       tune,
+      canGoBack,
+      playPrevious,
       playStation,
       togglePlay,
       transport,
@@ -1297,6 +1409,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       cancelAim,
       beginGlobeAim,
       settleGlobeAim,
+      aimCountry,
       cancelGlobeAim,
     }),
     [
@@ -1309,6 +1422,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       utcOffset,
       libraryOpen,
       openLibrary,
+      openCountries,
       closeLibrary,
       bookTab,
       goRadioAndTune,
@@ -1338,6 +1452,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       playing,
       buffering,
       scanning,
+      connecting,
       tuning,
       showStation,
       failedPlayer,
@@ -1348,10 +1463,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       relaxedGenre,
       tuningHint,
       aimMode,
-      aimEmpty,
-      aimNearby,
-      aimControls,
-      aimOriginLabel,
+      countryEmpty,
+      canSearchNearby,
       globeSearching,
       globeAiming,
       globeDragged,
@@ -1375,6 +1488,8 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       tapToast,
       clearToast,
       tune,
+      canGoBack,
+      playPrevious,
       playStation,
       togglePlay,
       transport,
@@ -1385,6 +1500,7 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       cancelAim,
       beginGlobeAim,
       settleGlobeAim,
+      aimCountry,
       cancelGlobeAim,
     ],
   );

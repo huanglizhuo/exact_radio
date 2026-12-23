@@ -129,8 +129,16 @@
   "toast-undo": "撤销",
   "fav-removed-toast": "已取消收藏「{name}」",
   "fav-restored-toast": "已恢复收藏「{name}」",
-  "mood-set-toast": "已切换为「{mood}」，下次随便听听生效",
   "mood-clear-toast": "已关闭氛围筛选，下次随便听听生效",
-  "mood-active-hint": "当前氛围：{mood} · 下次随便听听生效，再次点击可关闭",
-  "mood-idle-hint": "未开启氛围筛选 · 随便听听将覆盖全球电台"
+  "mood-active-hint": "当前氛围：{mood} · 再次点击可关闭",
+  "mood-idle-hint": "未开启氛围筛选 · 随便听听将覆盖全球电台",
+  "cancel-tuning-aria": "取消搜台",
+  "previous-aria": "上一台",
+  "share-failed": "暂时无法分享这个电台",
+  "share-link-failed": "链接里的电台暂时打不开",
+  "aim-snapped": "这里没有电台，已转到最近的{country}",
+  "tab-countries": "国家",
+  "countries-aria": "按国家选台",
+  "countries-search": "搜索国家或地区",
+  "countries-none": "没有匹配的国家或地区"
 }

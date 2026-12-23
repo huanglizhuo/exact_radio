@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, Easing, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 // The strip contains 23 views of the pivot, including one frame past each detent.
@@ -105,6 +105,10 @@ export function SoyuzLever({ playing, disabled, reducedMotion, ink, playLabel, p
     onPanResponderTerminate: () => settleRef.current(),
   }), [position]);
 
+  const toggle = () => {
+    if (!disabledRef.current) onToggleRef.current();
+  };
+
   return (
     <View
       {...pan.panHandlers}
@@ -112,6 +116,11 @@ export function SoyuzLever({ playing, disabled, reducedMotion, ink, playLabel, p
       accessibilityRole="button"
       accessibilityLabel={playing ? pauseLabel : playLabel}
       accessibilityState={{ disabled }}
+      aria-disabled={disabled}
+      accessibilityActions={[{ name: 'activate' }]}
+      onAccessibilityAction={toggle}
+      // Keyboard and assistive-tech clicks report detail 0; pointer taps are handled by the PanResponder.
+      onClick={Platform.OS === 'web' ? (e) => { if ((e.nativeEvent as { detail?: number }).detail === 0) toggle(); } : undefined}
       style={[styles.control, disabled ? styles.disabled : styles.interactive]}
     >
       <View pointerEvents="none" style={styles.window}>

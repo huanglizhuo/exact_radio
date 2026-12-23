@@ -331,7 +331,7 @@ async function getRows(path: string, timeoutMs: number, signal?: AbortSignal): P
   }
 }
 
-async function loadAvailableCountryCodes(signal?: AbortSignal): Promise<Set<string> | null> {
+export async function loadAvailableCountryCodes(signal?: AbortSignal): Promise<Set<string> | null> {
   if (availableRegions && Date.now() < availableRegions.expires) {
     return availableRegions.codes;
   }
@@ -350,6 +350,27 @@ async function loadAvailableCountryCodes(signal?: AbortSignal): Promise<Set<stri
     if (isAbortError(err, signal)) throw err;
     return null;
   }
+}
+
+export interface CountryChoice {
+  cc: string;
+  label: string;
+  flag: string;
+  lat: number;
+  lon: number;
+}
+
+/** Countries matching a Chinese name, English name or ISO code; `available` drops those without stations. */
+export function searchCountries(query: string, zh: boolean, available: Set<string> | null): CountryChoice[] {
+  const q = query.trim().toLowerCase();
+  const list: CountryChoice[] = [];
+  for (const [cc, [, zhName, enName]] of Object.entries(catalog)) {
+    const coord = capitalCoords[cc] ?? viewCoords[cc];
+    if (!coord || (available && !available.has(cc))) continue;
+    if (q && cc.toLowerCase() !== q && !zhName.includes(q) && !enName.toLowerCase().includes(q)) continue;
+    list.push({ cc, label: zh ? zhName : enName, flag: flagOf(cc), lat: coord[0], lon: coord[1] });
+  }
+  return list.sort((a, b) => a.label.localeCompare(b.label, zh ? 'zh' : 'en'));
 }
 
 async function regionalCodes(regions: readonly string[], signal?: AbortSignal): Promise<string[]> {
@@ -922,6 +943,10 @@ export async function loadPrefs(store: KVStore = getDefaultStore()): Promise<Pre
   } catch {
     return defaults;
   }
+}
+
+export function stationLink(id: string): string {
+  return `https://radio.clothpath.com/app?station=${encodeURIComponent(id)}`;
 }
 
 export function extractStationIdFromUrl(url: string | null | undefined): string {

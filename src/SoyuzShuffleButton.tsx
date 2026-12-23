@@ -126,7 +126,7 @@ export function SoyuzShuffleButton({
 }
 
 const styles = StyleSheet.create({
-  hitArea: { width: 128, flexShrink: 1, height: 48, justifyContent: 'center' },
+  hitArea: { width: 128, maxWidth: '100%', flexShrink: 1, height: 48, justifyContent: 'center' },
   busyHitArea: { opacity: 0.72 },
   housing: {
     height: 42,

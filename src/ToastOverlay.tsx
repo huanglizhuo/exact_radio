@@ -16,6 +16,8 @@ export function ToastOverlay({ inModal = false }: { inModal?: boolean }) {
       ? t('toast-change-filters')
       : r.toast.action === 'undo'
       ? t('toast-undo')
+      : r.toast.action === 'nearby'
+      ? t('search-nearby')
       : t('retry');
 
   return (

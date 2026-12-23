@@ -4,6 +4,7 @@ import {
   Easing,
   Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -13,9 +14,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoyuzShuffleButton } from './SoyuzShuffleButton';
 import { SoyuzLever } from './SoyuzLever';
 import { GlobeView } from './GlobeView';
-import { AlertIcon, BookTabIcon, FavoriteHeart, SettingsIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
+import { AlertIcon, BookTabIcon, FavoriteHeart, PreviousIcon, SearchIcon, SettingsIcon, ShareIcon, ShuffleIcon, TimerIcon, VolumeIcon } from './Icons';
 import { MatrixRainBg } from './MatrixRainBg';
-import { estimateLocalTime, stationLongitude } from './radio';
+import { MOOD_KEYS, moodName } from './i18n';
+import { estimateLocalTime, stationLink, stationLongitude } from './radio';
 import { useRadio, useSleepCountdown } from './store';
 
 function formatCountdown(ms: number): string {
@@ -157,6 +159,7 @@ export function RadioScreen() {
   const deckHorizontalWidth = wide
     ? Math.min(380, Math.max(320, Math.round(usableWidth * 0.38)))
     : Math.min(340, Math.max(300, Math.round(usableWidth * 0.44)));
+  const controlsWidth = horizontal ? deckHorizontalWidth : usableWidth;
   const soyuzBottom = Math.max(insets.bottom + 14, compact ? 18 : Math.min(48, height * 0.052));
 
   const localTime = (() => {
@@ -170,8 +173,8 @@ export function RadioScreen() {
   const sleepActive = r.sleepEndsAt !== null;
   const moodActive = r.filterSummary !== '';
   const soyuzTitleWidth = 144 * Math.max(1, fontScale);
-  const soyuzRightReserve = sleepActive ? 168 + Math.max(0, fontScale - 1) * 110 : 64;
-  const showSoyuzHeaderTitle = isSoyuz && usableWidth >= soyuzTitleWidth + soyuzRightReserve * 2 + 24;
+  const soyuzRightReserve = sleepActive ? 212 + Math.max(0, fontScale - 1) * 110 : 108;
+  const showSoyuzHeaderTitle = isSoyuz && usableWidth >= soyuzTitleWidth + soyuzRightReserve * 2 + 8;
   const shuffleFg = theme.brandInk;
   const playFg = theme.playBorderless
     ? theme.brandDeep
@@ -186,8 +189,8 @@ export function RadioScreen() {
       : theme.ink;
 
   const showFaceInfo = r.showStation;
-  const titleText = showFaceInfo && current ? current.name : r.scanning ? t('status-tuning') : t('status-empty-title');
-  const infoStackHeight = Math.round(92 * Math.min(Math.max(1, fontScale), 1.35));
+  const titleText = (showFaceInfo || r.connecting) && current ? current.name : r.scanning ? t('status-tuning') : t('status-empty-title');
+  const infoStackHeight = Math.round(108 * Math.min(Math.max(1, fontScale), 1.35));
 
   const metaLine = (() => {
     if (!showFaceInfo || !current) return '';
@@ -211,15 +214,57 @@ export function RadioScreen() {
     return () => clearTimeout(timer);
   }, [r.buffering]);
 
-  const nearbyAction = r.aimControls && !r.aimNearby;
-  const replaceSubtitle = r.failedPlayer || nearbyAction;
-  const subtitle = showBuffering || r.status === 'reconnecting'
-    ? r.statusLabel
-    : showFaceInfo && metaLine
+  // Brief rebuffering is not worth a flicker.
+  const statusText = r.buffering && !showBuffering ? t('status-on-air') : r.statusLabel;
+  const subtitle = showFaceInfo && metaLine
     ? metaLine
-    : r.scanning
+    : r.scanning || r.countryEmpty
     ? r.tuningHint
     : !r.globeDragged && !current ? t('globe-cue') : t('standby-sub');
+
+  const shareStation = async () => {
+    if (!current) return;
+    const text = t(localTime ? 'share-postcard-time' : 'share-postcard', {
+      flag: current.flag,
+      name: current.name,
+      place: current.country,
+      time: localTime,
+    });
+    const url = stationLink(current.id);
+    try {
+      if (Platform.OS !== 'web') {
+        await Share.share({ message: `${text}\n${url}` });
+      } else if ('share' in navigator) {
+        await navigator.share({ text, url });
+      } else {
+        await (navigator as Navigator).clipboard.writeText(`${text}\n${url}`);
+        r.showToast(t('share-copied'));
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') r.showToast(t('share-failed'));
+    }
+  };
+
+  const inlineAction = (label: string, onPress: () => void, accessibilityLabel = label) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.nearbyBtn,
+        {
+          backgroundColor: theme.chipBg,
+          borderRadius: theme.radiusCard,
+          borderWidth: Math.max(1, theme.borderWidth),
+          borderColor: theme.borderColor === 'transparent' ? theme.dash : theme.borderColor,
+          opacity: pressed ? 0.72 : 1,
+        },
+      ]}
+    >
+      <Text style={[styles.aimBtnText, { color: theme.ink, fontFamily: theme.fontMeta }]}>{label}</Text>
+    </Pressable>
+  );
 
   return (
     <View
@@ -237,14 +282,24 @@ export function RadioScreen() {
 
       {/* Ultra-minimal Top Bar (Station Book left, optional Soyuz title center, Timer + Settings right) */}
       <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow, isSoyuz && !compact && { height: 56 }]}>
-        <Pressable
-          onPress={r.openLibrary}
-          accessibilityLabel={t('tab-library')}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.bookBtn, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <BookTabIcon color={theme.ink} size={isSoyuz ? 23 : 22} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={r.openLibrary}
+            accessibilityLabel={t('tab-library')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.bookBtn, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <BookTabIcon color={theme.ink} size={isSoyuz ? 23 : 22} />
+          </Pressable>
+          <Pressable
+            onPress={r.openCountries}
+            accessibilityLabel={t('countries-aria')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.iconBtn, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <SearchIcon color={theme.ink} />
+          </Pressable>
+        </View>
 
         {showSoyuzHeaderTitle ? (
           <View pointerEvents="none" style={styles.soyuzHeaderCenter}>
@@ -267,6 +322,15 @@ export function RadioScreen() {
             theme={theme}
             label={t('sleep-aria')}
           />
+          <Pressable
+            onPress={shareStation}
+            disabled={!r.showStation}
+            accessibilityLabel={t('share-aria')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.iconBtn, { opacity: !r.showStation ? 0.35 : pressed ? 0.6 : 1 }]}
+          >
+            <ShareIcon color={theme.ink} size={21} />
+          </Pressable>
           <Pressable
             onPress={r.openSettings}
             accessibilityLabel={t('settings-aria')}
@@ -350,7 +414,7 @@ export function RadioScreen() {
             ]}
           >
             <Text
-              numberOfLines={replaceSubtitle ? 1 : 2}
+              numberOfLines={r.failedPlayer || r.scanning || r.canSearchNearby ? 1 : 2}
               style={[
                 styles.stationTitle,
                 { color: theme.ink, fontFamily: theme.fontTitle },
@@ -358,10 +422,10 @@ export function RadioScreen() {
                 isMatrix && styles.matrixTitleGlow,
               ]}
             >
-              {nearbyAction ? r.tuningHint : titleText}
+              {titleText}
             </Text>
 
-            {!replaceSubtitle && (
+            {!r.failedPlayer && (
               <Text
                 numberOfLines={1}
                 ellipsizeMode="tail"
@@ -429,27 +493,20 @@ export function RadioScreen() {
                   </Pressable>
                 </View>
               </View>
-            ) : nearbyAction ? (
+            ) : r.scanning || r.canSearchNearby ? (
               <View style={[styles.inlineRow, styles.nearbyRow]}>
-                <Pressable
-                  onPress={r.searchNearby}
-                  accessibilityRole="button"
-                  hitSlop={5}
-                  style={({ pressed }) => [
-                    styles.nearbyBtn,
-                    {
-                      backgroundColor: theme.chipBg,
-                      borderRadius: theme.radiusCard,
-                      borderWidth: Math.max(1, theme.borderWidth),
-                      borderColor: theme.borderColor === 'transparent' ? theme.dash : theme.borderColor,
-                      opacity: pressed ? 0.72 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.aimBtnText, { color: theme.ink, fontFamily: theme.fontMeta }]}>
-                    {t('search-nearby')}
-                  </Text>
-                </Pressable>
+                {r.canSearchNearby ? inlineAction(t('search-nearby'), r.searchNearby) : null}
+                {r.scanning ? inlineAction(t('cancel'), r.cancelAim, t('cancel-tuning-aria')) : null}
+              </View>
+            ) : showFaceInfo ? (
+              <View style={styles.statusRow} accessibilityLiveRegion="polite">
+                <SignalBars
+                  color={r.playing ? theme.brandDeep : theme.muted}
+                  still={!r.playing || r.reducedMotion}
+                />
+                <Text style={[styles.statusText, { color: r.playing ? theme.brandDeep : theme.muted, fontFamily: theme.fontMeta }]}>
+                  {statusText}
+                </Text>
               </View>
             ) : null}
           </View>
@@ -460,7 +517,8 @@ export function RadioScreen() {
               styles.controlsRow,
               isSoyuz && styles.soyuzControls,
               isSoyuz && (compact || landscapeCompact) && { paddingTop: 12 },
-              isSoyuz && (width < 350 || landscapeCompact) && { paddingHorizontal: 10, gap: 10 },
+              isSoyuz && controlsWidth < 390 && { paddingHorizontal: 10, gap: 10 },
+              isSoyuz && controlsWidth < 350 && { paddingHorizontal: 6, gap: 6 },
             ]}
           >
             <View style={styles.controlLeft}>
@@ -479,6 +537,16 @@ export function RadioScreen() {
                 ]}
               >
                 <FavoriteHeart filled={r.isFav} size={23} theme={theme} />
+              </Pressable>
+              <Pressable
+                onPress={r.playPrevious}
+                disabled={!r.canGoBack}
+                accessibilityRole="button"
+                accessibilityLabel={t('previous-aria')}
+                accessibilityState={{ disabled: !r.canGoBack }}
+                style={({ pressed }) => [styles.outerBtn, { opacity: !r.canGoBack ? 0.35 : pressed ? 0.65 : 1 }]}
+              >
+                <PreviousIcon color={theme.ink} />
               </Pressable>
             </View>
 
@@ -602,6 +670,38 @@ export function RadioScreen() {
                 </Pressable>
               )}
             </View>
+          </View>
+
+          {/* Moods: one tap tunes straight away */}
+          <View style={[styles.moodRow, compact && { paddingTop: 10 }]}>
+            {MOOD_KEYS.map((k) => {
+              const selected = r.mood === k;
+              return (
+                <Pressable
+                  key={k}
+                  onPress={() => r.selectMood(k)}
+                  accessibilityRole="checkbox"
+                  aria-checked={selected}
+                  hitSlop={{ top: 6, bottom: 6 }}
+                  style={({ pressed }) => [
+                    styles.moodChip,
+                    {
+                      backgroundColor: selected ? theme.chipBg : 'transparent',
+                      borderRadius: theme.radiusCard,
+                      borderColor: selected ? theme.brandDeep : theme.dash,
+                      opacity: pressed ? 0.65 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.moodText, { color: selected ? theme.brandDeep : theme.ink, fontFamily: theme.fontTitle }]}
+                  >
+                    {moodName(t, k)}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {/* Volume Control (Web, wide and narrow) */}
@@ -817,6 +917,36 @@ const styles = StyleSheet.create({
   nearbyRow: {
     marginTop: 4,
   },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  statusText: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
+  moodRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    width: '100%',
+    paddingHorizontal: 12,
+    paddingTop: 16,
+  },
+  moodChip: {
+    flexShrink: 1,
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+  },
+  moodText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
   errorText: {
     fontSize: 12.5,
     lineHeight: 17,
@@ -855,12 +985,14 @@ const styles = StyleSheet.create({
   },
   controlLeft: {
     flex: 1,
-    minWidth: 44,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
+    minWidth: 88,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
   },
   controlCenter: {
     flexShrink: 1,
+    minWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },

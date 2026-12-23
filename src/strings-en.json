@@ -129,8 +129,16 @@
   "toast-undo": "Undo",
   "fav-removed-toast": "Removed {name} from favorites",
   "fav-restored-toast": "Restored {name} to favorites",
-  "mood-set-toast": "Mood set to {mood} — applies on next shuffle",
   "mood-clear-toast": "Mood filter cleared — applies on next shuffle",
-  "mood-active-hint": "Active mood: {mood} · applies on next shuffle, tap again to clear",
-  "mood-idle-hint": "No mood filter active · shuffle covers stations worldwide"
+  "mood-active-hint": "Active mood: {mood} · tap again to clear",
+  "mood-idle-hint": "No mood filter active · shuffle covers stations worldwide",
+  "cancel-tuning-aria": "Cancel search",
+  "previous-aria": "Previous station",
+  "share-failed": "Couldn't share this station",
+  "share-link-failed": "Couldn't open the station in that link",
+  "aim-snapped": "Nothing here — trying {country}, the nearest",
+  "tab-countries": "Countries",
+  "countries-aria": "Choose a country",
+  "countries-search": "Search countries and regions",
+  "countries-none": "No matching country or region"
 }
